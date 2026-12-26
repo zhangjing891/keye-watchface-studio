@@ -1,0 +1,229 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.CompilerServices;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly: AssemblyTitle("刻野 · 表盘工坊")]
+[assembly: AssemblyProduct("Keye Dial Studio")]
+[assembly: AssemblyDescription("Local Garmin watch face editor")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
+
+namespace Keye {
+    using Map = Dictionary<string, object>;
+    internal static class App {
+        internal static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeyeDialStudio");
+        internal static readonly Encoding Utf8 = new UTF8Encoding(false);
+        internal static JavaScriptSerializer Json() => new JavaScriptSerializer { MaxJsonLength=16777216, RecursionLimit=35 };
+        internal static string Str(Map data, string name) {
+            object v;
+            return data != null && data.TryGetValue(name,out v) && v is string ? (string)v : "";
+        }
+        internal static byte[] Bytes(string key) {
+            using(Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(key)) {
+                if(s==null) return null;
+                using(var ms=new MemoryStream()){s.CopyTo(ms);return ms.ToArray();}
+            }
+        }
+        internal static string Html(string key) => Utf8.GetString(Bytes("web/"+key));
+        internal static string Hash(byte[] data) {
+            using(var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();
+        }
+        [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)]
+        private static extern IntPtr LoadLibrary(string file);
+        private static Assembly Resolve(object sender, ResolveEventArgs e) {
+            var n=new AssemblyName(e.Name).Name;
+            if(n!="Microsoft.Web.WebView2.Core" && n!="Microsoft.Web.WebView2.WinForms")return null;
+            return Assembly.Load(Bytes(n+".dll"));
+        }
+        [STAThread]
+        public static int Main(string[] args) {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            try {
+                Directory.CreateDirectory(Home);
+                AppDomain.CurrentDomain.AssemblyResolve+=Resolve;
+                var b=Bytes("WebView2Loader.dll");
+                var runtime=Path.Combine(Home,"Runtime",Hash(b).Substring(0,16));Directory.CreateDirectory(runtime);
+                var loader=Path.Combine(runtime,"WebView2Loader.dll");
+                if(!File.Exists(loader)){
+                    var tmp=loader+"."+Guid.NewGuid().ToString("N");
+                    File.WriteAllBytes(tmp,b);
+                    try { File.Move(tmp,loader); } catch(IOException){ if(!File.Exists(loader))throw; File.Delete(tmp); }
+                }
+                if(Hash(File.ReadAllBytes(loader))!=Hash(b) || LoadLibrary(loader)==IntPtr.Zero)
+                    throw new InvalidOperationException("无法加载内置 WebView2 组件。请确认当前用户目录可写。");
+                return Run(args);
+            } catch(Exception ex){
+#if TEST
+                Console.Error.WriteLine(ex.ToString());
+#else
+                MessageBox.Show("无法启动刻野。\n"+ex.Message+"\n请确认 Windows 已安装 Microsoft Edge WebView2 运行时。","刻野",MessageBoxButtons.OK,MessageBoxIcon.Error);
+#endif
+                return 1;
+            }
+        }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Run(string[] args) {
+#if TEST
+            if(args.Length>0&&args[0]=="--native")return Tests.Native(args);
+#endif
+            using(var w=new StudioWindow(args)) {Application.Run(w);return w.ExitCode;}
+        }
+    }
+
+    internal sealed class StudioWindow : Form {
+        const string Origin="https://keye.invalid/";
+        private readonly WebView2 view;
+        private readonly string[] args;
+        private readonly Dictionary<string,byte[]> resources=new Dictionary<string,byte[]>();
+        private readonly CancellationTokenSource stop=new CancellationTokenSource();
+        private bool compiling;
+        internal int ExitCode=0;
+        internal StudioWindow(string[] args) {
+            this.args=args;
+            Text="刻野 · 表盘工坊";
+            Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            BackColor=Color.White; AutoScaleMode=AutoScaleMode.None;
+            var area=Screen.PrimaryScreen.WorkingArea;
+            var scale=1f;
+            using(var graphics=Graphics.FromHwnd(IntPtr.Zero)) scale=graphics.DpiX/96f;
+            StartPosition=FormStartPosition.CenterScreen;
+            ClientSize=new Size(Math.Min((int)(1380*scale),area.Width-36), Math.Min((int)(866*scale),area.Height-76));
+            MinimumSize=new Size(Math.Min((int)(868*scale),area.Width),Math.Min((int)(590*scale),area.Height));
+#if TEST
+            StartPosition=FormStartPosition.Manual;
+            Location=new Point(-32000,-32000);ShowInTaskbar=false;
+            MinimumSize=Size.Empty;ClientSize=new Size(1380,866);
+#endif
+            view=new WebView2{ Dock=DockStyle.Fill,DefaultBackgroundColor=Color.White };
+            Controls.Add(view);
+            Shown+=OnReady;
+            FormClosing+=(o,e)=>{
+                if(compiling&&e.CloseReason==CloseReason.UserClosing){
+                    e.Cancel=true;
+                    MessageBox.Show(this,"表盘仍在编译或传输中。请等操作完成后再关闭，并保持数据线连接。","刻野",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                }
+            };
+            FormClosed+=(o,e)=>{stop.Cancel();view.Dispose();};
+        }
+        private async void OnReady(object sender,EventArgs argsIgnored) {
+            try {
+                string data=Path.Combine(App.Home,"Browser");
+#if TEST
+                data=Path.GetFullPath(Path.Combine(args[0],"wv-profile"));
+#endif
+                var env=await CoreWebView2Environment.CreateAsync(null,data);
+                await view.EnsureCoreWebView2Async(env);
+                var core=view.CoreWebView2;
+                var s=core.Settings;
+                s.AreDevToolsEnabled=false;s.AreDefaultContextMenusEnabled=false;
+                s.IsStatusBarEnabled=false;s.IsZoomControlEnabled=false;s.IsPinchZoomEnabled=false;
+                s.AreBrowserAcceleratorKeysEnabled=false;s.IsGeneralAutofillEnabled=false;
+                s.IsPasswordAutosaveEnabled=false;s.IsBuiltInErrorPageEnabled=false;
+                s.AreHostObjectsAllowed=false;s.IsWebMessageEnabled=true;
+                core.NewWindowRequested+=(o,e)=>e.Handled=true;
+                core.PermissionRequested+=(o,e)=>e.State=CoreWebView2PermissionState.Deny;
+                core.NavigationStarting+=(o,e)=>{if(e.Uri!=Origin+"index.html")e.Cancel=true;};
+                core.DownloadStarting+=(o,e)=>e.Cancel=true;
+                core.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+                core.WebResourceRequested+=(o,e)=>{
+                    var uri=new Uri(e.Request.Uri);
+                    string key=Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
+                    byte[] buf=null;
+                    if(e.Request.Uri.StartsWith(Origin,StringComparison.Ordinal) && !key.Contains("..") && !key.Contains("\\") && !resources.TryGetValue(key,out buf)) {
+                        buf=App.Bytes("web/"+key);if(buf!=null)resources[key]=buf;
+                    }
+                    string type;
+                    switch(Path.GetExtension(key).ToLowerInvariant()){
+                        case ".html":type="text/html; charset=utf-8";break;
+                        case ".js":type="application/javascript; charset=utf-8";break;
+                        case ".css":type="text/css; charset=utf-8";break;
+                        case ".png":type="image/png";break;
+                        case ".ttf":type="font/ttf";break;
+                        default:type="text/plain";break;
+                    }
+                    e.Response=env.CreateWebResourceResponse(new MemoryStream(buf??new byte[0],false),buf==null?404:200,buf==null?"Not Found":"OK",
+                        "Content-Type: "+type+"\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n");
+                };
+                core.WebMessageReceived+=Receive;
+                core.NavigationCompleted+=async (o,e)=>{
+                    if(!e.IsSuccess){Error(new Exception("加载设计界面失败，错误为 "+e.WebErrorStatus));return;}
+#if TEST
+                    try{await Tests.Run(this,view,args);Close();}catch(Exception ex){Error(ex);}
+#else
+                    await Task.Yield();
+                    FitView();
+#endif
+                };
+                Resize+=(o,e)=>FitView();
+                core.Navigate(Origin+"index.html");
+            } catch(Exception ex){Error(ex);}
+        }
+        private void FitView(){
+            if(view.CoreWebView2==null||WindowState==FormWindowState.Minimized)return;
+            double scale=1;
+            using(var g=CreateGraphics())scale=g.DpiX/96.0;
+            view.ZoomFactor=Math.Max(.35,Math.Min(1,Math.Min(ClientSize.Width/(885.0*scale),ClientSize.Height/(565.0*scale))));
+        }
+        private void Error(Exception ex){
+            ExitCode=2;
+#if TEST
+            Console.Error.WriteLine(ex.ToString());
+#else
+            MessageBox.Show(this,"请确认已安装 Microsoft Edge WebView2 运行时。\n"+ex.Message,"刻野无法启动",MessageBoxButtons.OK,MessageBoxIcon.Error);
+#endif
+            Close();
+        }
+        private async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs ev){
+            if(ev.Source!=Origin+"index.html"||IsDisposed)return;
+            var answer=new Map();
+            try{
+                var msg=App.Json().Deserialize<Map>(ev.WebMessageAsJson);
+                answer["no"]=Convert.ToInt32(msg["no"]);
+                answer["result"]=await Dispatch(App.Str(msg,"action"),msg);
+                answer["ok"]=true;
+            }catch(Exception ex){
+                answer["ok"]=false;
+                answer["error"]=ex is OperationCanceledException?"操作已取消或超时，请重试。":ex.Message;
+            }
+            if(!IsDisposed&&!view.IsDisposed)view.CoreWebView2.PostWebMessageAsJson(App.Json().Serialize(answer));
+        }
+        private async Task<object> Dispatch(string action,Map msg) {
+            switch(action){
+                case "startup":return Storage.StartupProject(args);
+                case "save":return Storage.Save(this,msg);
+                case "verifyOpenAI":return await ModelClient.VerifyOpenAI(msg,stop.Token);
+                case "ai":return await ModelClient.Generate(msg,stop.Token);
+                case "status":return await Toolchain.Status(App.Str(msg,"deviceId"));
+                case "selectTool":return Toolchain.Choose(this,App.Str(msg,"kind"));
+                case "keysLink":
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://platform.openai.com/api-keys"){UseShellExecute=true});return true;
+                case "javaLink":
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://adoptium.net/temurin/releases/?os=windows&arch=x64&package=jre&version=17"){UseShellExecute=true});return true;
+                case "sdkLink":
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://developer.garmin.com/connect-iq/sdk/"){UseShellExecute=true});return true;
+                case "bundle":return Storage.SaveBundle(this,msg);
+                case "install":case "compile":case "simulate":
+                    if(compiling)throw new Exception("正在生成上一款表盘，请稍后再试。");
+                    compiling=true;
+                    try{return await Toolchain.Build(this,msg,action,stop.Token);}finally{compiling=false;}
+                default:throw new InvalidOperationException("未知操作");
+            }
+        }
+    }
+}
+

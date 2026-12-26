@@ -1,0 +1,37 @@
+<section class="step" id="tryIt">
+  <div class="eyebrow">刻野　/　离线试排</div>
+  <div class="tryHeading">
+    <h2>先摆一圈，看看顺不顺眼</h2>
+    <div id="tryExamples" role="group" aria-label="套用两款案例，可撤回">
+      <b>试试案例</b>
+      <button type="button" data-pair="wave" title="A 海浪斜弧 · B 整圈">六项斜弧</button>
+      <button type="button" data-pair="eclipse" title="A 手动双弧 · B 星簇">八项双弧</button>
+      <button type="button" data-pair="deco" title="A 时间靠左 · B 时间靠右">十项偏心</button>
+    </div>
+  </div>
+  <div class="tryGrid">
+    <div class="tryStage">
+      <div class="tryTop"><label for="tryDevice">机型</label><select id="tryDevice"></select><button type="button" id="tryReal" aria-pressed="false">屏幕模拟</button></div>
+      <div id="tryPad" tabindex="0" role="group" aria-label="拖动读数改变位置，也可以用方向键微调" aria-describedby="tryInfo"><canvas id="tryDial" width="720" height="720" aria-label="表盘预览，读数为示例"></canvas><span id="tryPick" aria-hidden="true" hidden></span><span id="tryGhost" aria-hidden="true" hidden></span><span id="tryGrip" aria-hidden="true" hidden></span></div>
+      <div id="tryInfo" aria-live="polite">正在载入字体和插画…</div>
+      <div class="tryPair"><button id="tryA" type="button" data-side="0"><canvas id="tryThumbA"></canvas><span>A</span></button><button id="tryB" type="button" data-side="1"><canvas id="tryThumbB"></canvas><span>B</span></button></div>
+    </div>
+    <div class="tryTools">
+      <div class="tryTop"><b>显示几项</b><output id="tryCountText"></output><label class="tryDate"><input type="checkbox" id="tryDate">另显示日期</label></div>
+      <div id="tryCounts" class="tryGroup" role="group" aria-label="显示数量"></div>
+      <div class="tryTop"><label for="tryArt">画风</label><select id="tryArt"></select><label for="tryDeck">数据组合</label><select id="tryDeck"></select></div>
+      <div id="tryMetric" class="tryTop"><label for="tryPos">位置</label><select id="tryPos"></select><label for="tryRead">换指标</label><select id="tryRead"></select></div>
+      <div class="tryTop" id="tryArrange"><b>数据排布</b><button type="button" id="tryReset" hidden>还原位置</button><button type="button" id="tryCopy">同步指标给 B</button></div>
+      <div id="tryForms" class="tryGroup" role="group" aria-label="选择排布"></div>
+      <div id="tryOrbit">
+        <div class="trySlider"><label for="tryStart">起点</label><input id="tryStart" type="range" min="0" max="359" step="1"><output id="tryBearing" for="tryStart"></output></div>
+        <div class="trySlider" id="trySpacing"><label for="tryStep">间距</label><input id="tryStep" type="range" step="1"><output id="tryGap" for="tryStep"></output></div>
+        <div id="tryOrder" class="tryGroup"><button type="button" id="tryCW">顺时针</button><button type="button" id="tryCCW">逆时针</button><button type="button" id="tryEven">均分整圈</button></div>
+      </div>
+      <div id="trySides" class="tryGroup"><button type="button" id="tryLeft">常规</button><button type="button" id="tryRight">左右对调</button></div>
+      <p id="tryNote"></p>
+      <div class="tryActions"><button type="button" id="tryUndo" disabled>撤回</button><button id="trySave" type="button" disabled>保存两款设计 .keye</button></div>
+      <p id="tryMessage" role="status">这里使用示例数据。保存的文件可在刻野 1.4 及以上版本打开，刷新页面会清空未保存的修改。</p>
+    </div>
+  </div>
+</section>

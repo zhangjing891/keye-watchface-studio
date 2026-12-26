@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>刻野 · 表盘工坊</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="planner.css">
+  <script defer src="devices.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="art.js"></script>
+  <script defer src="render.js"></script>
+  <script defer src="panels.js"></script>
+  <script defer src="studio-faces.js"></script>
+  <script defer src="composition.js"></script>
+  <script defer src="studio-art.js"></script>
+  <script defer src="panel-art.js"></script>
+  <script defer src="panel-mc.js"></script>
+  <script defer src="connectiq.js"></script>
+  <script defer src="ui.js"></script>
+  <script defer src="arrange-editor.js"></script>
+  <script defer src="planner.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true"><circle cx="24" cy="24" r="23" fill="#1c201e"/><path d="M6 32 21 12 25 19 15 32Z" fill="#ff7637"/><path d="M18 32 30 15 42 32H34L30 26 26 32Z" fill="#fffaf0"/></svg><b>刻野</b><span>表盘工坊</span></div>
+    <span class="rule"></span>
+    <button class="titleBtn" data-a="rename"><strong id="title">我的表盘</strong><i data-i="edit"></i></button>
+    <span class="saveState" id="saveState" role="status">本机草稿</span>
+    <div class="spacer"></div>
+    <button class="square plain" title="撤销 Ctrl+Z" aria-label="撤销" id="undo" data-a="undo"><i data-i="undo"></i></button>
+    <button class="square plain" title="重做 Ctrl+Y" aria-label="重做" id="redo" data-a="redo"><i data-i="redo"></i></button>
+    <span class="rule short"></span>
+    <button data-a="projects" class="plain" title="新建、打开或另存为设计文件"><i data-i="folder"></i><span>设计文件</span><i data-i="down"></i></button>
+    <button data-a="export" class="outline"><i data-i="download"></i>导出</button>
+    <button data-a="watch" class="primary"><i data-i="watch"></i>安装到手表</button>
+    <button data-a="help" class="square plain helpBtn" title="使用帮助" aria-label="使用帮助"><i data-i="help"></i></button>
+  </header>
+  <main>
+    <section class="left" aria-label="表盘预览">
+      <div class="stage" id="stage">
+        <div class="stageHeader">
+          <div class="device">
+            <button class="glass" data-a="device"><i data-i="watch"></i><strong id="modelName">fēnix 7 Pro</strong><i data-i="down"></i></button>
+            <span id="spec"></span>
+          </div>
+          <div class="hrow">
+            <div class="switcher" id="viewType"><button data-a="view" data-v="visual">效果图</button><button data-a="view" data-v="real">屏幕模拟</button></div>
+            <button data-a="compare" id="compare" class="square glass" title="并排对比两个方案" aria-label="并排对比"><i data-i="compare"></i></button>
+          </div>
+        </div>
+        <div class="display" id="display">
+          <div id="single" class="bodyWatch">
+            <img class="case" src="case.png" alt="" draggable="false">
+            <canvas id="large" width="700" height="700" role="button" tabindex="0" aria-label="表盘预览，点击可局部重做，自选读数可按住拖动"></canvas>
+            <div id="hitHint" hidden></div>
+          </div>
+          <div id="both" hidden></div>
+        </div>
+        <div class="stageFoot">
+          <button id="library" data-a="library" class="glass" title="预览或套用整组设计"><i data-i="grid"></i>案例库</button>
+          <button id="clock" data-a="clock" class="glass" title="切换演示时间和电脑当前时间"><i data-i="clock"></i><span>演示时间</span></button>
+          <button class="glass" id="ambient" data-a="ambient" hidden><i data-i="moon"></i>息屏</button>
+          <div class="spacer"></div>
+          <button class="square glass" data-a="shell" id="shell" title="隐藏或显示示意表壳" aria-label="隐藏或显示示意表壳"><i data-i="watch"></i></button>
+          <button class="square glass" data-a="enlarge" title="放大预览" aria-label="放大预览"><i data-i="zoom"></i></button>
+        </div>
+      </div>
+      <div class="trays">
+        <div id="cards"></div>
+        <button class="shuffle" data-a="shuffle" title="保留数据选择，随机生成两款新设计"><i data-i="shuffle"></i><span>换一组</span></button>
+      </div>
+    </section>
+    <aside>
+      <nav class="tabs" aria-label="编辑选项">
+        <button data-a="tab" data-v="style"><i data-i="palette"></i>外观</button>
+        <button data-a="tab" data-v="data"><i data-i="grid"></i>数据</button>
+        <button data-a="tab" data-v="font"><i data-i="type"></i>字体与布局</button>
+      </nav>
+      <div class="editor" id="editor"></div>
+      <div class="composer">
+        <div class="heading"><b><i data-i="spark"></i> 灵感设计</b><button data-a="ai" id="engine" class="subtle">本地模式 <i data-i="settings"></i></button></div>
+        <div class="promptBox"><textarea id="prompt" rows="2" placeholder="试试「日落雪山，橙色大字，显示心率和步数」" maxlength="500" aria-label="描述你想要的表盘"></textarea>
+          <div class="promptFooter"><button data-a="reference" class="subtle" id="refBtn"><i data-i="image"></i>参考图</button><span class="spacer"></span><button data-a="generate" id="generate" class="orange"><i data-i="spark"></i>生成两款</button></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <input type="file" id="refFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+  <input type="file" id="designFile" accept=".keye,.json" hidden>
+  <div id="popover" hidden></div>
+  <dialog id="dialog" aria-labelledby="modalTitle"><div id="modal"></div></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="loading"><span>正在准备画布…</span></div>
+</body>
+</html>

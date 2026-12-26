@@ -1,0 +1,80 @@
+#tryIt [hidden]{display:none!important}
+#tryIt{scroll-margin-top:10px}
+#tryIt .tryHeading,#tryExamples{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+#tryIt .tryHeading{margin:6px 0 19px}
+#tryIt .tryHeading h2{margin:0}
+#tryIt #tryExamples{gap:7px}
+#tryIt #tryExamples button{border-radius:22px;padding:6px 13px;font-size:13px;background:transparent;color:#294b39}
+#tryIt #tryExamples button:hover,#tryIt #tryExamples button:focus-visible{background:#fff2e7;border-color:#da6727;color:#a13d0f}
+#tryIt #tryExamples b{font-size:13px;color:#466452;margin-right:2px}
+#tryIt .tryGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:clamp(18px,2.4vw,36px);align-items:stretch}
+#tryIt .tryStage{display:flex;flex-direction:column;justify-content:space-between;gap:17px;align-items:center;border-radius:23px;background:linear-gradient(152deg,#e3ebe4,#e9ece0);padding:clamp(15px,2.1vw,30px);min-width:0}
+#tryIt .tryTop,#tryIt .tryActions{display:flex;align-items:center;gap:10px;width:100%;flex-wrap:nowrap}
+#tryIt button,#tryIt select{font:500 14px/1.5 "Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;min-width:0;color:#243a2d;background:white;border:1px solid #d3dbd0;border-radius:10px;padding:8px 9px;cursor:pointer}
+#tryIt button:hover:not(:disabled){border-color:#db733f}
+#tryIt button:disabled{opacity:.55;cursor:default}
+#tryIt button[aria-pressed=true]{background:#fff2e7;border-color:#da6727;color:#a13d0f;box-shadow:inset 0 0 0 .5px #da6727;font-weight:650}
+#tryIt select{flex:1;width:0}
+#tryIt input[type=range]{accent-color:#e85a20;cursor:pointer;margin:0;min-width:0;width:100%;height:24px}
+#tryIt label,#tryIt b{font-size:14px;font-weight:650;color:#1c3026;white-space:nowrap}
+#tryIt .tryDate{margin-left:auto;display:flex;align-items:center;gap:5px;color:#4d6459;font-size:13px}
+#tryIt input[type=checkbox]{accent-color:#c2461b;width:16px;height:16px}
+#tryIt output{font-size:14px;line-height:1.5;font-weight:700;color:#a74117;font-variant-numeric:tabular-nums}
+#tryPad{width:min(88%,404px);position:relative;aspect-ratio:1;display:grid;place-items:center;margin:auto;touch-action:pan-y}
+#tryPad.editable{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#tryPad.dragging{cursor:grabbing}
+#tryPad:focus-visible{outline:2px solid #bb4b1e;outline-offset:9px;border-radius:50%}
+#tryPick,#tryGhost{position:absolute;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #1118,inset 0 0 0 1px #1118;border:1.5px dashed #fff4bc;border-radius:10px}
+#tryGhost{border-color:#ff695c;background:#d2271e38}
+#tryInfo[data-warning]{color:#a5341c}
+#tryIt #tryReset{border:0;color:#ab4518;font-size:13px;padding:2px;background:transparent}
+#tryIt #tryReset:hover{text-decoration:underline}
+#tryPad.turning::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid #b956254d;pointer-events:none}
+#tryGrip{position:absolute;pointer-events:none;width:19px;height:19px;border-radius:50%;transform:translate(-50%,-50%);background:#e65f24;border:2px solid white;box-shadow:0 2px 6px #1c281c66}
+#tryDial{display:block;width:100%;height:auto;border-radius:50%;box-shadow:0 9px 32px #22332933}
+#tryInfo{font-weight:600;font-size:14px;color:#395145;text-align:center;line-height:1.7}
+#tryIt .tryPair{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tryIt .tryPair button{display:flex;align-items:center;justify-content:center;gap:8px;text-align:left}
+#tryIt .tryPair canvas{width:46px;height:46px;border-radius:50%}
+#tryIt .tryPair span{font-size:13px;line-height:1.55}
+#tryIt .tryPair small{display:block;margin-top:1px;font-size:12px;font-weight:400;color:#4a6155}
+#tryIt .tryPair button[aria-pressed=true] small{color:#97481b}
+#tryIt .tryTools{display:flex;flex-direction:column;gap:11px;justify-content:center;padding:5px 0;min-width:0}
+#tryIt .tryGroup,#tryIt .trySlider{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#tryIt #tryCounts{grid-template-columns:repeat(13,minmax(0,1fr));gap:4px}
+#tryIt #tryCounts button{padding:7px 0;border-radius:8px}
+#tryIt #tryCounts button[aria-pressed=true],#tryIt #tryReal[aria-pressed=true]{background:#214131;color:white;box-shadow:none;border-color:#214131}
+#tryIt #tryOrder{grid-template-columns:repeat(3,minmax(0,1fr))}
+#tryIt #trySides{grid-template-columns:1fr 1fr}
+#tryIt #tryCopy{margin-left:auto;border:none;background:none;font-size:13px;color:#266040;padding:1px}
+#tryIt #tryCopy:hover{text-decoration:underline;text-underline-offset:3px}
+#tryOrbit{display:grid;gap:12px;background:#e7ece3;padding:17px;border-radius:16px}
+#tryIt .trySlider{grid-template-columns:40px 1fr 53px;align-items:center;text-align:right}
+#tryIt .trySlider label{text-align:left}
+#tryIt p{font-size:13px;color:#486052;line-height:1.65;margin:0}
+#tryIt .tryActions{margin-top:auto}
+#tryIt #trySave{background:#234334;color:white;border-color:#234334;font-weight:650;flex:1}
+#tryIt #trySave:hover{background:#326046}
+#tryIt .tryActions button{padding-block:11px}
+@media(max-width:910px){
+ #tryIt .tryGrid{grid-template-columns:1fr}
+ #tryIt .tryStage{gap:14px}#tryPad{width:min(84%,315px)}
+ #tryIt .tryTop,#tryIt .tryActions{gap:7px}
+ #tryIt .tryPair canvas{width:34px;height:34px}
+}
+@media(max-width:550px){
+ #tryIt .tryTools{gap:9px}
+ #tryIt #tryExamples{gap:5px}
+ #tryIt #tryExamples button{font-size:12px;padding:6px 9px}
+ #tryIt #tryExamples b{font-size:12px}
+ #tryIt .tryHeading{margin-bottom:14px}
+ #tryInfo{font-size:12px;min-height:21px}
+ #tryIt .tryGroup{gap:4px}#tryIt #tryCounts{gap:3px}
+ #tryIt .tryPair button{gap:5px;padding-inline:3px}
+ #tryIt button,#tryIt select{font-size:13px;padding-inline:4px;border-radius:8px}
+ #tryIt label,#tryIt b,#tryIt .tryPair span{font-size:12px}
+ #tryIt #tryCounts button{border-radius:6px;font-size:12px}
+ #tryIt .tryStage{padding:12px}#tryIt .tryPair canvas{width:29px;height:29px}
+ #tryIt .tryPair span,#tryIt .tryPair small{font-size:11px}#tryOrbit{padding:12px}
+ #tryIt .trySlider{grid-template-columns:29px minmax(0,1fr) 44px}
+}

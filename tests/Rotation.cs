@@ -1,0 +1,124 @@
+#if TEST
+using System;
+using System.IO;
+using System.Threading.Tasks;
+namespace Keye {
+    internal static partial class Tests {
+        static async Task RotateInput(string kind,string selector,string at,int modifiers=0) {
+            string ev=await Script("(()=>{const t=document.querySelector('"+selector+"'),r=t.getBoundingClientRect(),xy="+at+";return {type:'"+kind+"',x:r.left+r.width*xy[0],y:r.top+r.height*xy[1],button:'left',modifiers:"+modifiers+",buttons:"+(kind=="mouseReleased"?"0":"1")+",clickCount:1,pointerType:'mouse'};})()");
+            await web.CoreWebView2.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",ev);
+            await Task.Delay(60);
+        }
+        static async Task Rotation(){
+            await Step(@"localStorage.clear();const p=K.project();p.faces=K.samplePair(8);await K.app.restore(p,false);
+              window.existingB=JSON.stringify(K.app.project.faces[1]);K.$('toast').hidden=true;
+              window.inBounds=id=>{const b=K.$(id).getBoundingClientRect();return b.width&&b.left>=0&&b.top>=0&&b.bottom<=innerHeight+1&&b.right<=innerWidth+1&&!!document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)?.closest('#'+id)};
+              window.orbitSelection=()=>[+K.$('orbitStart').value,K.$('orbitCCW').getAttribute('aria-pressed')==='true',K.$('orbitGap').textContent].join(',');
+              window.simTap=k=>K.$(k).click();
+              window.setBearing=deg=>document.querySelector('[data-bearing=""'+deg+'""]').click();
+              window.isClockRight=(f)=>K.geom(f,260).cx>135;");
+            await Click("arrange");
+            Check(await Script("orbitSelection()==='0,false,60°'&&!K.$('orbitBox').hidden&&K.$('flipBox').hidden")=="true","six-field start, direction and spacing");
+            await Step("window.outerDrags=0;K.$('placeArea').addEventListener('pointermove',e=>{if(e.isTrusted&&e.buttons)outerDrags++;});");
+            await RotateInput("mousePressed","#placeArea","[.5,.009]");
+            await RotateInput("mouseMoved","#placeArea","[.847,.153]");
+            await RotateInput("mouseMoved","#placeArea","[.99,.5]");
+            await RotateInput("mouseReleased","#placeArea","[.99,.5]");
+            Check(await Script("outerDrags>0&&orbitSelection()==='90,false,60°'&&parseFloat(K.$('pickRing').style.left)>85")=="true","trusted drag on outside circumference rotates all readings by 90 degrees");
+            await Script("simTap('moveBack')");
+            Check(await Script("orbitSelection()==='0,false,60°'&&K.$('moveBack').disabled")=="true","one undo per drag");
+            await RotateInput("mousePressed","#orbitHandle","[.5,.5]");
+            await RotateInput("mouseMoved","#placeArea","[.044,.31]",8);
+            await RotateInput("mouseReleased","#placeArea","[.044,.31]",8);
+            Check(await Script("orbitSelection()==='300,false,60°'")=="true","Shift-drag handle snaps to a clock hour when crossing zero");
+            await Script("setBearing(90)");await Script("simTap('orbitCCW')");
+            await RotateInput("mousePressed","#orbitStep","[.95,.5]");
+            await RotateInput("mouseMoved","#orbitStep","[.55,.5]");
+            await RotateInput("mouseMoved","#orbitStep","[.2,.5]");
+            await RotateInput("mouseReleased","#orbitStep","[.2,.5]");
+            Check(await Script("+K.$('orbitStep').value>30&&+K.$('orbitStep').value<42")=="true","trusted pitch-slider drag changes spacing");
+            await Script("simTap('moveBack')");
+            Check(await Script("orbitSelection()==='90,true,60°'")=="true","slider drag creates a single undo entry");
+            await Field("orbitStep","34");await Shot("orbit-tool");
+            Check(await Script("orbitSelection()==='90,true,34°'&&K.$('moveFace').toDataURL()===K.paint(K.surface(840),K.samplePair(8)[1],{w:840}).toDataURL()")=="true","upright arc preview matches example");
+            await Script("simTap('orbitEven')");
+            Check(await Script("orbitSelection()==='90,true,60°'")=="true","full circle without changing first field or direction");
+            await Script("simTap('moveBack')");await Resize(895,575);await Shot("orbit-small");
+            Check(await Script("['orbitStart','orbitCW','orbitCCW','orbitStep','moveBack','moveUse','moveWhich','moveReverse'].every(inBounds)&&K.$('placement').scrollWidth<=K.$('placement').clientWidth+1")=="true","active controls are visible and clickable at 895 x 575");
+            await Resize(1380,866);
+            await Script("simTap('moveScreen')");await Shot("orbit-screen");
+            Check(await Script("K.$('moveFace').width===260")=="true","uses native mock resolution for orbit");
+            await Script("simTap('moveUse')");
+            Check(await Script("JSON.stringify(K.app.project.faces[1])===existingB&&JSON.stringify(K.app.project.faces[0])===existingB")=="true","turn only affects A, ordered metrics and colors preserved");
+            await Step(@"window.savedTurn=JSON.stringify(K.app.project);window.turnMIP=K.app.png('real');
+              await K.app.restore(K.project(),false);await K.app.loadDesign(new File([savedTurn],'环绕设计.keye'));");
+            Check(await Script("JSON.stringify(K.app.project)===savedTurn&&K.app.png('real')===turnMIP")=="true","rotated .keye reopens pixel-identically");
+            await Click("tab","font");await Click("form","bow");await Click("form","orbit");await Click("tab","style");await Click("instrument","tiger");
+            Check(await Script("JSON.stringify(K.app.project.faces[0].orbit)===JSON.stringify(JSON.parse(existingB).orbit)&&K.app.project.faces[0].panel==='tiger'")=="true","style and temporary layout changes retain ring settings");
+            await Click("partial");await Click("copy");await Click("close");
+            Check(await Script("JSON.stringify(K.app.project.faces[0])===JSON.stringify(K.app.project.faces[1])")=="true","copy preserves arc");
+            await Click("arrange");await Script("setBearing(270)");await Script("simTap('moveUse')");
+            Check(await Script("K.app.project.faces[0].orbit.start===270&&K.app.project.faces[1].orbit.start===90")=="true","A and B have independent rotation options");
+            await Click("planner");await Plan("style","crane");await Plan("sync","");await Plan("pair","");
+            Check(await Script("K.app.project.faces.every(f=>f.arrange==='orbit'&&f.orbit.start===270&&f.orbit.ccw&&f.orbit.step===34)")=="true","planner sync with new art preserves the start, order and gap");
+            await Click("arrange");
+            await Script("simTap('moveNext')");
+            Check(await Script("K.$('moveWhich').value==='1'&&K.$('moveWhich').children[1].textContent.includes('气温')")=="true","next position follows the selected reading");
+            await Script("simTap('movePrev')");await Script("simTap('moveReverse')");
+            Check(await Script("K.$('moveWhich').value==='5'&&K.$('moveWhich').children[0].textContent.includes('电量')")=="true","reverse every reading without changing the positions");
+            await Script("simTap('moveBack')");
+            await Script("simTap('moveReset')");
+            Check(await Script("orbitSelection()==='0,false,60°'&&K.$('moveReset').disabled")=="true","restore default distribution");
+            await Step("K.$('placeArea').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));");
+            Check(await Script("K.$('orbitNote').textContent.includes('手动')&&K.$('moveStatus').textContent.includes('已手动定位')")=="true","manual lock warns before a turn");
+            await Script("setBearing(180)");
+            Check(await Script("K.$('moveStatus').textContent.includes('还原手动')")=="true","turn explains manual release");
+            await Script("simTap('moveBack')");
+            Check(await Script("K.$('moveStatus').textContent.includes('已手动定位')")=="true","one undo restores manual lock");
+            await Click("close");
+            Check(await Script("K.app.project.faces[0].orbit.start===270&&!K.app.project.faces[0].place")=="true","cancel rolls back the full editing session");
+            await Click("library");
+            Check(await Script("document.querySelector('[data-case][aria-pressed=true]').dataset.case==='8'&&K.$('libName1').textContent.includes('3 点逆排')")=="true","first visible library entry matches its active preview");
+            await Script("document.querySelector('[data-case=\"9\"]').click()");await Shot("lib-reflect");
+            Check(await Script("document.querySelector('[data-case][aria-pressed=true]').dataset.case==='9'&&K.$('libName1').textContent.includes('时间靠右')")=="true","active case highlight follows selection, not the array position");
+            await Script("document.querySelector('[data-sample=both]').click()");
+            Check(await Script("!isClockRight(K.app.project.faces[0])&&isClockRight(K.app.project.faces[1])")=="true","library prepares left and right positions");
+            await Click("arrange");await Script("document.querySelector('[data-flip=\"1\"]').click()");await Shot("flip-tool");
+            Check(await Script("K.$('orbitBox').hidden&&!K.$('flipBox').hidden&&K.$('moveFace').toDataURL()===K.paint(K.surface(840),K.samplePair(9)[1],{w:840}).toDataURL()")=="true","reflect gives actual clock-right result");
+            await Script("simTap('moveUse')");
+            Check(await Script("K.app.project.faces.every(isClockRight)")=="true","both clock-right designs");
+            await Click("undo");await Until("!isClockRight(K.app.project.faces[0])");
+            await Click("choose","1");await Click("planner");await Plan("sync","");await Plan("pair","");
+            Check(await Script("K.app.project.faces.every(isClockRight)")=="true","planner sync with mirrored clock");
+            await Step(@"const q=K.project();q.faces[0]=K.withOrbit(K.ordered(K.fitted('polar',K.fill([],12)),'orbit'),{start:17,ccw:true,step:30});
+              Object.assign(q.faces[0],{dateStyle:'en',cn:false,size:110,dataSize:110,label:'FIELD KIT'});await K.app.restore(q,false);
+              window.codeFits=(f,device)=>{const p=K.project();p.device=device;p.faces[0]=f;
+                const src=K.build(p,null,false).files['source/Keye.mc'],g=K.geom(f,K.device(device).size);
+                return g.slots.every(m=>src.includes('dc.drawText('+m.x+', '+(m.y-Math.floor(g.data.h/2))+', _data,'))&&g.digit.every(p=>src.includes('dc.drawText('+p.join(', ')+', _digits,'));
+              }");
+            await Click("arrange");await Shot("orbit-dense");
+            Check(await Script("K.$('orbitPitch').hidden&&K.$('orbitNote').textContent.includes('30°')&&!K.$('orbitDirection').hidden")=="true","twelve readings always keep a 30 degree separation");
+            await Field("orbitStart","359");await Script("simTap('moveUse')");
+            Check(await Script("K.app.project.faces[0].orbit.start===359&&['fenix7pro','fr965','fr255s'].every(d=>[K.app.project.faces[0],...K.samplePair(8),...K.samplePair(9)].every(f=>codeFits(f,d)))")=="true","15 exported projects use the exact positions of the clock and all readings");
+            await Step("const p=K.project();p.faces[0]=K.ordered(K.fitted('crane',['hr']),'orbit');await K.app.restore(p,false);");
+            await Click("arrange");
+            Check(await Script("K.$('orbitPitch').hidden&&K.$('orbitDirection').hidden&&K.$('moveReverse').disabled")=="true","single-field hides irrelevant options");
+            await Script("setBearing(0)");await Script("simTap('moveUse')");
+            Check(await Script("K.geom(K.app.project.faces[0],260).slots[0].ly<40")=="true","one reading can start at noon");
+            await Script("K.$('prompt').value='浮世逐浪，6项数据，环绕，从三点钟开始，逆时针，间隔34度'");
+            await Click("generate");
+            Check(await Script("K.app.project.faces.every(f=>f.panel==='wave'&&f.arrange==='orbit'&&f.orbit.start===90&&f.orbit.ccw&&f.orbit.step===34&&f.fields.length===6)")=="true","natural language selects art, count, bearing, direction and pitch");
+            Check(await Script(@"(()=>{
+              const a=K.app.project.faces[0],b=K.generate(a,'改成丹鹤',{parts:['art']}),q=K.generate(a,'九点半开始，顺时针，均分整圈',{parts:['data']}),c=K.subset(a,q,['data']);
+              const d=K.generate(a,'偏心，时间靠右，10个数据',{parts:['data']});
+              const bogus=K.normalizeFace({...a,orbit:{start:'bad',step:NaN,ccw:1},flipX:42});
+              return b.panel==='crane'&&JSON.stringify(b.orbit)===JSON.stringify(a.orbit)&&c.orbit.start===285&&c.orbit.ccw===false&&c.orbit.step===0&&isClockRight(d)&&d.fields.length===10&&!bogus.flipX&&!bogus.orbit;
+            })()")=="true","partial redesign, mirror prompt and malformed state");
+            await BuildVariant("art-spin","p.faces[0]=K.withOrbit(K.ordered(K.fitted('polar',K.fill([],12)),'orbit'),{start:17,ccw:true,step:30});Object.assign(p.faces[0],{size:110,dataSize:110,cn:false,label:'FIELD KIT'});");
+            await BuildVariant("art-reflect-255s","p.device='fr255s';p.faces[0]=K.mirrored(K.ordered(K.fitted('tiger',K.fill([],12)),'sweep'),true);Object.assign(p.faces[0],{size:110,dataSize:110,label:'向山而行'});");
+            await BuildVariant("art-turn-965","p.device='fr965';p.faces[0]=K.withOrbit(K.ordered(K.fitted('deco',K.fill([],10)),'orbit'),{start:15,ccw:true,step:31});");
+            await Script("localStorage.clear()");
+        }
+    }
+}
+#endif
