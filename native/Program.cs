@@ -21,8 +21,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyProduct("Keye Dial Studio")]
 [assembly: AssemblyDescription("Local Garmin watch face editor")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace Keye {
     using Map = Dictionary<string, object>;
@@ -56,6 +56,7 @@ namespace Keye {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             try {
+                if(args.Length>0&&args[0]=="--keye-apply")return UpdateHandoff.Apply(args);
                 Directory.CreateDirectory(Home);
                 AppDomain.CurrentDomain.AssemblyResolve+=Resolve;
                 var b=Bytes("WebView2Loader.dll");
@@ -93,7 +94,8 @@ namespace Keye {
         private readonly string[] args;
         private readonly Dictionary<string,byte[]> resources=new Dictionary<string,byte[]>();
         private readonly CancellationTokenSource stop=new CancellationTokenSource();
-        private bool compiling,closeAfterSetup;
+        private bool compiling,closeAfterSetup,updating=false,handedOff=false;
+        private StudioUpdate offer;
         private CancellationTokenSource setup;
         internal int ExitCode=0;
         internal StudioWindow(string[] args) {
@@ -116,9 +118,10 @@ namespace Keye {
             Controls.Add(view);
             Shown+=OnReady;
             FormClosing+=(o,e)=>{
+                if(handedOff)return;
                 if(setup!=null&&e.CloseReason==CloseReason.UserClosing){
                     e.Cancel=true;
-                    if(!closeAfterSetup&&MessageBox.Show(this,"工具仍在准备中。要取消本次操作并退出吗？已安装好的组件会保留。","刻野",MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.OK){
+                    if(!closeAfterSetup&&MessageBox.Show(this,updating?"正在取得新版。要取消并退出吗？":"工具仍在准备中。要取消本次操作并退出吗？已安装好的组件会保留。","刻野",MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.OK){
                         if(setup==null){BeginInvoke(new Action(Close));return;}
                         closeAfterSetup=true;setup.Cancel();
                     }
@@ -235,9 +238,50 @@ namespace Keye {
                 }finally{setup=null;if(closeAfterSetup&&!IsDisposed)BeginInvoke(new Action(Close));}
             }
         }
+        private async Task<bool> InstallUpdate(Map msg){
+            if(setup!=null||compiling)throw new Exception("请等待其他安装操作完成。");
+            var item=offer;
+            if(item==null||!item.Newer||item.VersionText!=App.Str(msg,"version")||item.Hash!=App.Str(msg,"hash")||
+                !msg.TryGetValue("confirmed",out var confirmed)||!true.Equals(confirmed))
+                throw new Exception("请重新检查版本并确认更新。");
+#if TEST
+            await Task.Yield();
+            throw new Exception("测试模式不会替换正在运行的程序。");
+#else
+            using(var cts=CancellationTokenSource.CreateLinkedTokenSource(stop.Token)){
+                setup=cts;updating=true;
+                int no=Convert.ToInt32(msg["no"]);
+                IProgress<Map> progress=new Progress<Map>(p=>{
+                    if(IsDisposed||view.IsDisposed||setup!=cts||cts.IsCancellationRequested)return;
+                    view.CoreWebView2.PostWebMessageAsJson(App.Json().Serialize(new{no,progress=p}));
+                });
+                try{
+                    await Task.Run(()=>item.Stage((title,done,total)=>progress.Report(new Map{{"title",title},{"done",done},{"total",total}}),cts.Token));
+                    handedOff=true;return true;
+                }finally{
+                    setup=null;updating=false;
+                    if((handedOff||closeAfterSetup)&&!IsDisposed)BeginInvoke(new Action(Close));
+                }
+            }
+#endif
+        }
         private async Task<object> Dispatch(string action,Map msg) {
+            if(handedOff)throw new Exception("正在重启刻野。");
             switch(action){
                 case "startup":return Storage.StartupProject(args);
+                case "clientReady":
+                    UpdateHandoff.Confirm(args);
+#if TEST
+                    return new{version=StudioUpdate.Current,automatic=false};
+#else
+                    return new{version=StudioUpdate.Current,automatic=true};
+#endif
+                case "updateCheck":
+                    if(updating)throw new Exception("正在更新，请稍后重试。");
+                    offer=await StudioUpdate.Check(stop.Token);
+                    return offer.Describe();
+                case "updateInstall":return await InstallUpdate(msg);
+                case "updateLink":ToolSetup.Open(StudioUpdate.Releases+"/latest");return true;
                 case "notices":
                     return Assembly.GetExecutingAssembly().GetManifestResourceNames()
                         .Where(name=>name=="WebView2-LICENSE.txt"||name.StartsWith("web/fonts/")&&name.EndsWith("-OFL.txt"))
@@ -246,6 +290,20 @@ namespace Keye {
                 case "verifyOpenAI":return await ModelClient.VerifyOpenAI(msg,stop.Token);
                 case "ai":return await ModelClient.Generate(msg,stop.Token);
                 case "status":return await Toolchain.Status(App.Str(msg,"deviceId"));
+                case "network":return await NetworkCheck.Run(stop.Token);
+                case "toolSources":
+                    return ToolPackageNames();
+                case "openToolSource":{
+                    var p=TransferCache.Packages.FirstOrDefault(pkg=>pkg.Folder==App.Str(msg,"package"));
+                    if(p==null)throw new Exception("所选来源无效。");
+                    ToolSetup.Open(p.Url);return true;
+                }
+                case "importTools":{
+                    if(setup!=null||compiling)throw new Exception("请等待当前操作完成。");
+                    var files=TransferCache.Pick(this);
+                    if(files==null)return null;
+                    return await Task.Run(()=>TransferCache.Import(ToolSetup.Root,files,stop.Token));
+                }
                 case "selectTool":
                     if(setup!=null||compiling)throw new Exception("请等待当前操作完成。");
                     return Toolchain.Choose(this,App.Str(msg,"kind"),App.Str(msg,"deviceId"));
@@ -261,13 +319,16 @@ namespace Keye {
                 case "sdkLink":
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://developer.garmin.com/connect-iq/sdk/"){UseShellExecute=true});return true;
                 case "bundle":return Storage.SaveBundle(this,msg);
-                case "install":case "compile":case "simulate":
+                case "install":case "compile":case "simulate":case "trial":
                     if(compiling||setup!=null)throw new Exception("有操作正在进行，请稍后再试。");
                     compiling=true;
                     try{return await Toolchain.Build(this,msg,action,stop.Token);}finally{compiling=false;}
                 default:throw new InvalidOperationException("未知操作");
             }
         }
+        private object ToolPackageNames()=>TransferCache.Packages.Select(p=>new{
+            key=p.Folder,name=p.Name,site=new Uri(p.Url).Host,bytes=p.Length,hash=p.Sha256
+        }).ToArray();
     }
 }
 

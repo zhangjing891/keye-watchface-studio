@@ -46,7 +46,7 @@
     const t=theme(id);
     return {theme:t.id,seed,accent:t.accent,ink:t.ink,text:'#fffaf1',font:t.font,size:100,layout:t.layout,
       data:['steps','hr','battery'],date:true,bar:'steps',hour12:false,dual:false,shift:0,
-      photo:false,photoX:50,photoY:50,zoom:100,shade:35,label:'',dateStyle:'en',dataSize:100};
+      photo:false,photoX:50,photoY:50,zoom:100,shade:35,label:'',dateStyle:'en',dataSize:100,motion:'off'};
   }
   function project() {
     return {version:1,id:uuid(),title:'我的表盘',device:devices[0].id,active:0,ref:'',photos:['',''],measurements:[null,null],faces:[face('summit',720),face('ocean',128)]};
@@ -65,6 +65,7 @@
     f.photoX=finite(v.photoX,0,100,50);f.zoom=finite(v.zoom,100,250,100);
     f.photoY=finite(v.photoY,0,100,50);f.shade=finite(v.shade,0,90,35);
     f.bar=oneOf(v.bar,['steps','battery','none'],def.bar);
+    f.motion=oneOf(v.motion,['off','comet','solar','tide','duet'],'off');
     for(const prop of ['date','hour12','dual','photo']) f[prop]=typeof v[prop]==='boolean'?v[prop]:def[prop];
     if(Array.isArray(v.data)) f.data=def.data.map((a,i)=>oneOf(v.data[i],Object.keys(metrics),a));
     if(typeof v.label==='string') f.label=Array.from(v.label.trim().replace(/[\x00-\x1f]/g,'')).slice(0,10).join('');
@@ -100,6 +101,7 @@
   function applyTheme(current,id,seed) {
     const nu=face(id,seed);
     for(const key of ['date','dateStyle','hour12','data','dataSize','bar','label'])nu[key]=copy(current[key]);
+    nu.motion=current.motion||'off';
     return nu;
   }
   function subset(old,nu,selected) {
@@ -214,6 +216,7 @@
       if(K.positionIds.some(k=>a.has(k)))delta.push(['日出日落计算',2]);
       if(K.weatherIds.some(k=>a.has(k)))delta.push(['读取天气缓存',2]);
     }
+    if(f.motion&&f.motion!=='off')delta.push(['动态表圈 · 分钟刷新',f.motion==='duet'||f.motion==='tide'?4:2]);
     const score=delta.reduce((n,t)=>n+t[1],0);
     return {score,level:score<=33?'较低':score<=49?'适中':'较高',delta};
   }

@@ -34,7 +34,7 @@ namespace Keye {
         private static async Task<int> SetupDownloads(string root){
             // Network smoke test for the two public GitHub assets only. No sign-in and no acceptance.
             using(var client=new HttpClient(ToolPackage.Transport())){
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("KeyeStudio/1.5");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("KeyeStudio/1.6");
                 client.Timeout=Timeout.InfiniteTimeSpan;
                 foreach(var pkg in new[]{ToolPackage.Helper,ToolPackage.Java}){
                     using(var cts=new CancellationTokenSource(TimeSpan.FromMinutes(6))){

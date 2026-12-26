@@ -56,11 +56,12 @@ namespace Keye {
             if(t.StartsWith("garmin"))t=t.Substring(6);
             // Only accept an exact model. Never infer 7 vs 7S vs 7X or a Wi-Fi variant from screen size.
             if(Regex.IsMatch(id,@"^fenix[67](s|x)?(pro)?$")){
-                string clean=Regex.Replace(t,@"(sapphiresolar|solaredition|sapphireedition|sapphire|solar|edition|47mm|51mm|42mm)$","");
+                string clean=Regex.Replace(t,@"(?:sapphire|solar|edition|47mm|51mm|42mm)+$","");
                 if(clean!=id)return false;
-                if(t.EndsWith("47mm")&&(id.Contains("xpro")||id.EndsWith("spro")))return false;
-                if(t.EndsWith("51mm")&&!id.EndsWith("xpro")&&!id.EndsWith("x"))return false;
-                if(t.EndsWith("42mm")&&!id.EndsWith("spro")&&!id.EndsWith("s"))return false;
+                bool large=id.EndsWith("xpro")||id.EndsWith("x"),small=id.EndsWith("spro")||id.EndsWith("s");
+                if(t.Contains("47mm")&&(large||small))return false;
+                if(t.Contains("51mm")&&!large)return false;
+                if(t.Contains("42mm")&&!small)return false;
                 return true;
             }
             if(id.StartsWith("fr"))t=t.Replace("forerunner","fr").Replace("music","m");
@@ -114,6 +115,8 @@ namespace Keye {
         internal static string CopyVolume(string source,string dir,string name){
             if(!Regex.IsMatch(name,@"\AKY[A-F0-9]{6}\.PRG\z")||!NormalDirectory(dir))throw new IOException("无法确认目标路径，未写入。");
             var target=Path.Combine(dir,name);byte[] bytes=File.ReadAllBytes(source);
+            var drive=new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir)));
+            if(drive.AvailableFreeSpace<bytes.LongLength)throw new IOException("手表剩余空间不足，请先在手表上清理空间。未写入任何文件。");
             using(var writer=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None)){writer.Write(bytes,0,bytes.Length);writer.Flush(true);}
             if(!File.ReadAllBytes(target).SequenceEqual(bytes))throw new IOException("回读校验失败。请在手表目录检查 "+name+"，暂勿重试。");
             return name;

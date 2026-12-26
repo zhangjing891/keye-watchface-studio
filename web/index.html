@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="planner.css">
   <link rel="stylesheet" href="setup.css">
+  <link rel="stylesheet" href="workspace.css">
   <script defer src="devices.js"></script>
   <script defer src="model.js"></script>
   <script defer src="art.js"></script>
@@ -23,6 +24,10 @@
   <script defer src="arrange-editor.js"></script>
   <script defer src="planner.js"></script>
   <script defer src="setup.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="collection.js"></script>
+  <script defer src="inspection.js"></script>
+  <script defer src="updates.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -35,9 +40,12 @@
     <button class="square plain" title="撤销 Ctrl+Z" aria-label="撤销" id="undo" data-a="undo"><i data-i="undo"></i></button>
     <button class="square plain" title="重做 Ctrl+Y" aria-label="重做" id="redo" data-a="redo"><i data-i="redo"></i></button>
     <span class="rule short"></span>
+    <button data-a="shelf" class="plain" title="我的本地作品库"><i data-i="albums"></i>作品库</button>
     <button data-a="projects" class="plain" title="新建、打开或另存为设计文件"><i data-i="folder"></i><span>设计文件</span><i data-i="down"></i></button>
     <button data-a="export" class="outline"><i data-i="download"></i>导出</button>
+    <button data-a="inspect" class="outline" title="检查读数、机型、编译环境和 USB 连接"><i data-i="activity"></i>一键体检</button>
     <button data-a="watch" class="primary"><i data-i="watch"></i>安装到手表</button>
+    <button data-a="updates" id="updateBell" class="square plain helpBtn" title="软件更新" aria-label="软件更新"><i data-i="refresh"></i></button>
     <button data-a="help" class="square plain helpBtn" title="使用帮助" aria-label="使用帮助"><i data-i="help"></i></button>
   </header>
   <main>
@@ -63,6 +71,7 @@
         </div>
         <div class="stageFoot">
           <button id="library" data-a="library" class="glass" title="预览或套用整组设计"><i data-i="grid"></i>案例库</button>
+          <button id="motion" data-a="motion" class="glass" title="设计动态表盘"><i data-i="motion"></i>动态</button>
           <button id="clock" data-a="clock" class="glass" title="切换演示时间和电脑当前时间"><i data-i="clock"></i><span>演示时间</span></button>
           <button class="glass" id="ambient" data-a="ambient" hidden><i data-i="moon"></i>息屏</button>
           <div class="spacer"></div>

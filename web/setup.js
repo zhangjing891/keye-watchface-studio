@@ -2,6 +2,7 @@
 (function(K){
   const {$,icon:I,btn:B,esc:E,modal}=K;
   const bytes=n=>n>=1073741824?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
+  const pending=n=>n?'还需 '+bytes(n):'已缓存，安装时复验';
   const choice=(key,name)=>B('selectTool',name,'subtle',key);
   const link=(action,name)=>B(action,name+I('external'),'toolLink');
   const row=(key,name,ready,label)=>'<div class="statusLine'+(ready?'':' warn')+'" data-component="'+key+'">'+
@@ -17,8 +18,8 @@
   }
   function components(s,dev){
     return '<div class="statusBox toolComponents">'+
-      row('java','Java',s.java,s.java?s.javaVersion:(s.badJava?'版本过旧或不完整 · ':'')+'Temurin 17 x64 · '+bytes(s.auto.sizes.java))+
-      row('sdk','Connect IQ SDK',s.sdk,s.sdk?s.version||'已就绪':(s.badSdk?'不完整 · ':'')+'Garmin 9.3.1 · '+bytes(s.auto.sizes.sdk))+
+      row('java','Java',s.java,s.java?s.javaVersion:(s.badJava?'版本过旧或不完整 · ':'')+'Temurin 17 x64 · '+pending(s.auto.sizes.java))+
+      row('sdk','Connect IQ SDK',s.sdk,s.sdk?s.version||'已就绪':(s.badSdk?'不完整 · ':'')+'Garmin 9.3.1 · '+pending(s.auto.sizes.sdk))+
       row('profile',dev.name+' 机型包',s.profile,s.profile?dev.id:(s.badProfile?'资料不匹配 · ':'')+dev.id+' · 需登录 Garmin')+
       '</div>';
   }
@@ -93,7 +94,8 @@
           '请在官方管理器登录，在 Devices 中下载 '+plan.dev.name+'（'+plan.dev.id+'），完成后自动复检。');
       }
       const short=s.free>=0&&s.free<pkg.space;
-      $('toolSize').textContent=(pkg.bytes?'下载约 '+bytes(pkg.bytes)+(s.profile?'':'，另加机型包'):'仅下载机型包')+' · 预留 '+Math.ceil(pkg.space/1048576)+' MB';
+      $('toolSize').textContent=(pkg.bytes?'下载约 '+bytes(pkg.bytes)+(s.profile?'':'，另加机型包'):s.profile?'从本机缓存安装':'仅下载机型包')+
+        (pkg.cached?' · 已缓存 '+bytes(pkg.cached):'')+' · 预留 '+Math.ceil(pkg.space/1048576)+' MB';
       $('toolSpace').hidden=!short;
       if(short)$('toolSpace').textContent='可用空间仅剩 '+bytes(s.free)+'，请更换工具目录后再试。';
       const btn=document.querySelector('[data-a="setupStart"]');
@@ -106,7 +108,7 @@
         const target=short?document.querySelector('.toolDestination button'):document.querySelector('.toolAgreement:not([hidden]) input:not(:checked)');
         target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
       };
-      btn.innerHTML=I('download')+(!s.profile&&!auto?'准备并打开管理器':plan.retry?'重试安装':'下载并安装');
+      btn.innerHTML=I('download')+(!s.profile&&!auto?'准备并打开管理器':plan.retry?'重试安装':!pkg.bytes&&s.profile?'校验并安装':pkg.cached?'继续安装':'下载并安装');
     }
     async function show(feedback='',error=false,preferred='auto'){
       if(busy||$('dialog').dataset.lock)return;
@@ -125,17 +127,22 @@
       }
       if(count!==ticket||scan!==$('scanning')||!$('dialog').open||device().id!==dev.id)return;
       const ready=s.sdk&&s.profile&&s.java,guess=s.suggested&&s.suggested!==dev.id;
-      const heading='<div class="row"><b>'+E(dev.name)+' · 方案 '+variant()+'</b>'+B('refreshWatch',I('refresh')+'重新检测','subtle')+'</div>';
+      const heading='<div class="row"><b>'+E(dev.name)+' · 方案 '+variant()+'</b><div class="hrow">'+B('inspect','兼容性体检','subtle')+B('refreshWatch',I('refresh')+'重新检测','subtle')+'</div></div>';
       const note=feedback?'<div id="toolResult" role="status" class="notice '+(error?'warn':'good')+'">'+E(feedback)+'</div>':'';
       const summary=ready?'':'<div class="toolIntro">还需准备 '+s.missing.length+' 项。确认后只安装缺少的组件，不改系统环境变量。</div>';
-      const reference=s.reference?'<p class="toolNote">当前是测试机型资料，建议在 SDK Manager 的 Devices 页面更新官方机型包。</p>':'';
+      const reference=(s.reference?'<p class="toolNote">当前是测试机型资料，建议在 SDK Manager 的 Devices 页面更新官方机型包。</p>':'')+
+        (s.simulation==='copy'?'<p class="toolNote">模拟器需要默认目录里的资料。首次启动模拟器会征求确认后再复制。生成 PRG 和传表无需复制。</p>':
+        s.simulation==='conflict'?'<p class="notice warn">模拟器默认目录中的资料不完整或版本不同。请用官方管理器更新对应机型。刻野不会覆盖已有目录。</p>':'');
       const usb=usbGuide(s,dev);
-      const footer=B('bundle','导出工程','plain')+'<div class="spacer"></div>'+(ready?
-        B('simulate','启动模拟器','plain','',s.simulator?'':'disabled title="需要完整机型包和模拟器"')+
+      const invalid=!!s.compat?.incompatible;
+      const tools='<div class="toolLinks">'+B('network',I('activity')+'网络诊断','subtle')+B('sources',I('folder')+'手动下载与导入安装包','subtle')+'</div>';
+      const compat=invalid?'<div class="notice warn">机型包不支持 Connect IQ 3.1.0，请更新或重新选择机型包。</div>':'';
+      const footer=B('bundle','导出工程','plain')+'<div class="spacer"></div>'+(ready&&!invalid?
+        B('simulate','启动模拟器','plain','',s.simulator&&s.simulation!=='conflict'?'':'disabled title="需要匹配的完整机型包和模拟器"')+
         B('compile','生成 PRG','outline')+B('install',I('watch')+'新增到手表','orange','',s.usb?'':'disabled title="请连接匹配的 USB 手表并重新检测"'):
-        B('setupJump','查看待确认项','subtle','','id="toolNext" hidden')+B('setupStart','下载并安装','orange','','disabled'));
-      modal('安装到手表','<div class="toolPanel">'+heading+note+(guess?usb:'')+summary+components(s,dev)+
-        (ready?'':downloadForm(s))+reference+(!guess?usb:'')+options(dev,ready)+'</div>',footer,600);
+        ready?choice('profile','更换机型包'):B('setupJump','查看待确认项','subtle','','id="toolNext" hidden')+B('setupStart','下载并安装','orange','','disabled'));
+      modal('安装到手表','<div class="toolPanel">'+heading+note+compat+(guess?usb:'')+summary+components(s,dev)+
+        (ready?'':tools+downloadForm(s))+reference+(!guess?usb:'')+options(dev,ready)+'</div>',footer,600);
       plan={dev,state:s,retry:error};
       if(!ready){
         if($('toolMode'))$('toolMode').value=preferred;
@@ -169,6 +176,30 @@
       const id=device().id,chosen=mode();
       if(await native('selectTool',{kind,deviceId:id})&&$('dialog').open&&id===device().id)await show('',false,chosen);
     }
-    return {show,prepare,cancel,select};
+    async function network(action,value,button){
+      if(busy)return;
+      if(action==='openToolSource'){await native(action,{package:value});return;}
+      if(action==='importTools'){
+        button.disabled=true;button.textContent='选择并校验…';
+        try{
+          const result=await native(action);
+          if(result&&button.isConnected&&$('dialog').open)await show(result);
+        }finally{button.disabled=false;button.textContent='导入安装包';}
+        return;
+      }
+      const probe=action==='network';
+      modal(probe?'网络诊断':'手动下载与导入',
+        (probe?'<p>只访问 Garmin 和 GitHub 的安装、登录与更新地址，读取响应头。不会登录或上传作品。可达性不代表整个文件能够下载。</p>':
+          '<p>网络受限时，可以在能联网的电脑下载原始压缩包，复制到本机后直接导入，无需解压。只接收下列版本，导入后仍需在安装窗口确认。机型包请使用 Garmin 登录下载，或选择本机已有目录。</p>')+
+        '<div id="networkRows" role="status">正在'+(probe?'测试连接…':'读取支持的版本…')+'</div>'+
+        (probe?'<p class="mini">优先使用无账号密码的 HTTP 代理地址（HTTPS_PROXY），否则沿用 Windows 系统设置。修改代理后请重启刻野。登录助手使用自己的网络设置。重试时会尽量从断点继续。</p>':'<p class="mini">选择文件时可以多选。导入只建立本机缓存，不会运行安装程序，也不包含机型资料。</p>'),
+        B('watch','返回安装','plain')+'<div class="spacer"></div>'+(probe?B('network','重新测试')+B('sources','手动下载与导入','primary'):B('network','网络诊断')+B('importTools','导入安装包','primary')),615);
+      const box=$('networkRows'),data=await native(probe?'network':'toolSources');
+      if(!box.isConnected)return;
+      if(probe){
+        box.innerHTML='<b>'+E(data.route)+'</b>'+data.rows.map(p=>'<div class="reportRow '+(p.ok?'ok':'warn')+'">'+I(p.ok?'done':'warn')+'<div><b>'+E(p.name)+'</b><p>'+E(p.detail)+'</p></div></div>').join('');
+      }else box.innerHTML=data.map(p=>'<div class="reportRow"><div><b>'+E(p.name)+'</b><p>'+E(p.site)+' · '+bytes(p.bytes)+'</p><details><summary>SHA-256</summary><code>'+E(p.hash)+'</code></details></div>'+B('openToolSource','浏览器下载 '+I('external'),'outline',p.key)+'</div>').join('');
+    }
+    return {show,prepare,cancel,select,network};
   };
 })(window.K);

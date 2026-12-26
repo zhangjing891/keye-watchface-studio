@@ -28,7 +28,7 @@
   function fitted(id,items,base=null){
     const face=K.panelFace(id);
     if(base){
-      for(const key of ['date','hour12','label','dateStyle','cn'])if(base[key]!==undefined)face[key]=base[key];
+      for(const key of ['date','hour12','label','dateStyle','cn','motion'])if(base[key]!==undefined)face[key]=base[key];
       if(base.panel===id)Object.assign(face,K.copy(base));
       if(flexible(base)){
         face.arrange=base.arrange;K.setOrbit(face,base.orbit);if(base.flipX)face.flipX=true;
@@ -209,7 +209,7 @@
     const slots=raw.map((a,i)=>({id:f.fields[i],i,x:px(a.x),y:px(a.y),ly:px(a.y)-distance,name:a.name,row:a.row,col:a.col}));
     if(f.rings&&n){
       for(const [id,start,span,col] of [['goal',215,-79,f.accent],['battery',-35,79,f.secondary]]){
-        arcs.push({id,x:cx,y:cx,r:px(.476),from:start,span,col,pen:Math.max(2,px(.009))});
+        arcs.push({id,x:cx,y:cx,r:px(f.motion&&f.motion!=='off'?.453:.476),from:start,span,col,pen:Math.max(2,px(.009))});
       }
     }
     return {t,kind:t.id,w,px,cx,y,time,date,data,tiny,digit,dy:px(dy),dateColor:f.text,barY:px(footer),gap,raw,slots,sets,iconH:px(compact?.034:.04),

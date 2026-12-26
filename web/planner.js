@@ -35,7 +35,7 @@
     const faces=()=>styles.map((key,i)=>{
       const base=p.faces[i];
       const chosen=K.fitted(key,items,base.panel===key?base:null);
-      chosen.date=date;
+      chosen.date=date;chosen.motion=base.motion||'off';
       chosen.arrange=arrangements[i];K.setOrbit(chosen,orbitPlans[i]);
       if(flipPlans[i])chosen.flipX=true;else delete chosen.flipX;
       if(preserveStyle(base)&&base.arrange===chosen.arrange&&base.fields.length===count&&(chosen.arrange!=='orbit'||base.orbit===orbitPlans[i]))chosen.place=K.mirrored(base,flipPlans[i]).place;
@@ -149,11 +149,18 @@
     ['山径与气象','trek','weather','看最近的海拔趋势，或查看同步到手表的天气。缺失的读数会显示双横线。'],
     ['机械与双时','chrono','flight','小盘搭配数字时间。第二时区使用固定的 UTC 偏移，可在数据页调整。'],
     ['整圈与斜弧','wave','wave','同样六项数据。A 从十二点顺时针均分，B 从三点逆时针排成一段斜弧。在「数据排布」里拖动外圈可改变起点。'],
-    ['左右偏心','deco','deco','十项数据和同一组金线穹顶。A 时间靠左，B 时间靠右。左右对调时，文字、时间和插画保持正向。']
+    ['左右偏心','deco','deco','十项数据和同一组金线穹顶。A 时间靠左，B 时间靠右。左右对调时，文字、时间和插画保持正向。'],
+    ['动态 · 星与潮','eclipse','wave','流星随分钟划过星环，潮汐沿着海浪的外缘流动。套用后点「动态」可以快进预览。'],
+    ['动态 · 日与行','crane','polar','丹鹤搭配昼夜双星，冰原表圈从顶部向右显示步数目标进度，向左显示剩余电量。']
   ];
   function samplePair(j){
     const forms=[['bow','sweep'],['orbit','stars'],['sweep','stars'],['bow','orbit'],['orbit','stars']];
     return examples[j].slice(1,3).map((key,i)=>{
+      if(j===10||j===11){
+        const f=K.ordered(K.panelFace(key),j===10?(i?'sweep':'orbit'):(i?'stars':'bow'));
+        f.motion=(j===10?['comet','tide']:['solar','duet'])[i];f.rings=false;
+        return f;
+      }
       if(j===8)return K.withOrbit(K.ordered(K.panelFace(key),'orbit'),i?{start:90,ccw:true,step:34}:{start:0,ccw:false,step:0});
       if(j===9)return K.mirrored(K.ordered(K.panelFace(key),'sweep'),!!i);
       const f=j===4?K.fitted(key,fullSet):K.panelFace(key);
@@ -162,7 +169,7 @@
   }
   function library(p,apply){
     const d=K.device(p.device),thumbs=examples.map((_,j)=>samplePair(j));
-    const displayOrder=[8,9,...examples.slice(0,-2).map((_,i)=>i)];
+    const displayOrder=[8,9,10,11,...examples.slice(0,8).map((_,i)=>i)];
     let index=displayOrder[0],real=false;
     const choice=(k,i)=>{
       const [a,b]=thumbs[i];

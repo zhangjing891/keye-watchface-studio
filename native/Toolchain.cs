@@ -201,12 +201,18 @@ namespace Keye {
             if(Regex.IsMatch(clean,@"(?i)out of memory|memory limit|too large"))hint="资源超出限制。可先简化背景或减少数据后再试。";
             return hint+(clean.Length==0?"":"\n"+clean.Substring(0,Math.Min(950,clean.Length)));
         }
+        internal static void DeleteBuildDirectory(string parent,string root){
+            var dir=Path.GetFullPath(root);
+            if(!string.Equals(Path.GetDirectoryName(dir),Path.GetFullPath(parent),StringComparison.OrdinalIgnoreCase)||
+                !Regex.IsMatch(Path.GetFileName(dir),@"\A[0-9a-f]{32}\z"))throw new IOException("临时工程目录不匹配。");
+            if(!Directory.Exists(dir))return;
+            if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException("无法清理重定向的临时工程。");
+            // Connect IQ mirrors the full project path inside external-mir, often exceeding MAX_PATH.
+            if(Regex.IsMatch(dir,@"\A[A-Za-z]:\\"))dir=@"\\?\"+dir;
+            Directory.Delete(dir,true);
+        }
         private static void RemoveBuild(string root){
-            try{
-                var parentDir=Path.GetFullPath(Path.Combine(App.Home,"Builds"))+Path.DirectorySeparatorChar;
-                if(Path.GetFullPath(root).StartsWith(parentDir,StringComparison.OrdinalIgnoreCase)&&Regex.IsMatch(Path.GetFileName(root),@"\A[0-9a-f]{32}\z")&&Directory.Exists(root))
-                    Directory.Delete(root,true);
-            }catch{}
+            try{DeleteBuildDirectory(Path.Combine(SdkConfig.StateDirectory,"Builds"),root);}catch{}
         }
         private static async Task ReleaseSimulation(Task<string> session,string root){
             try{await session.ConfigureAwait(false);}catch{}finally{RemoveBuild(root);}
@@ -256,6 +262,8 @@ namespace Keye {
         public static async Task<string> Build(IWin32Window parent,Map msg,string action,CancellationToken stop){
             var bundle=(Map)msg["bundle"];var info=SdkConfig.Detect(App.Str(bundle,"id"));
             if(!info.Ready)throw new Exception("请先完成 Connect IQ SDK、机型包和 Java 设置。");
+            if(Compatibility.Inspect(info).TryGetValue("incompatible",out var incompatible)&&true.Equals(incompatible))
+                throw new Exception("这个机型包的 Connect IQ 版本低于工程要求的 3.1.0，请更新机型包。");
             string save=null;
             if(action=="compile"){
                 save=Storage.Pick(parent,App.Str(msg,"name"),"prg","Garmin 表盘");
@@ -263,19 +271,22 @@ namespace Keye {
             }
             string uid=App.Str(bundle,"uid");
             if(!Regex.IsMatch(uid,@"\A[0-9a-f]{32}\z")||!App.Str(bundle["files"] as Map,"manifest.xml").Contains("application id=\""+uid+"\""))throw new Exception("表盘标识无效。");
-            string root=Path.Combine(App.Home,"Builds",Guid.NewGuid().ToString("N"));
+            string root=Path.Combine(SdkConfig.StateDirectory,"Builds",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             bool held=false;
             try{
-                var prg=await Compile(bundle,info,root,Path.Combine(App.Home,"Signing"),action=="simulate",stop);
+                var prg=await Compile(bundle,info,root,Path.Combine(SdkConfig.StateDirectory,"Signing"),action=="simulate",stop);
+                if(action=="trial")return "试编译通过 · "+info.Id+" · PRG 文件 "+Math.Ceiling(new FileInfo(prg).Length/1024.0)+" KB。未写入手表。";
                 if(action=="compile"){ Storage.Atomic(save,File.ReadAllBytes(prg));return "安装文件已保存到 "+save;}
                 if(action=="simulate"){
                     var exe=Path.Combine(info.Bin,"simulator.exe");var shell=Path.Combine(info.Bin,"shell.exe");
-                    if(!info.CanSimulate)throw new Exception("请在 SDK Manager 里下载含模拟器资源的完整机型包和 Windows SDK。");
+                    if(!SimulatorProfile.Confirm(parent,info,stop))return null;
                     if(!Process.GetProcessesByName("simulator").Any()){
                         var start=new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=info.Bin};
-                        if(info.ProfileHome!=null)start.EnvironmentVariables["APPDATA"]=info.ProfileHome;
-                        Process.Start(start);await Task.Delay(3200,stop);
+                        using(var emulator=Process.Start(start)){
+                            await Task.Delay(3200,stop);
+                            if(emulator.HasExited)throw new IOException("模拟器未能启动，请检查 SDK 和机型资料。");
+                        }
                     }
                     // monkeydo stays attached as long as the watch face is running. The compiler has
                     // already removed the plaintext key. Keep the project only for this session.

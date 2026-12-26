@@ -77,7 +77,7 @@ namespace Keye {
             await Step("localStorage.clear();await K.app.restore(K.project(),false);");
             Check(await Script("K.artLoaded()&&K.studios.length===8&&new Set(K.groups.flatMap(g=>g[1])).size===45&&Object.keys(K.readouts).length===46")=="true","illustrations and metric catalog loaded");
             await Click("library");await Shot("new-library");
-            Check(await Script("K.examples.length===10&&document.querySelectorAll('[data-case]').length===10")=="true","ten editable pairs available in the app");
+            Check(await Script("K.examples.length===12&&document.querySelectorAll('[data-case]').length===12")=="true","twelve editable pairs available in the app");
             await Script("document.querySelector('[data-case=\\\"4\\\"]').click()");
             await Script("K.$('libScreen').click()");
             Check(await Script("K.$('libFace0').width===260&&K.$('libFace1').width===260&&K.$('libData0').textContent===K.$('libData1').textContent")=="true","side-by-side MIP previews of both full art faces");

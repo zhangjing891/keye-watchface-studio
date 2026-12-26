@@ -175,7 +175,7 @@
     const {w,px}=g;
     const b=Math.max(2.5*g.data.w,px(g.compact?.147:.173)/2);
     const left=m.x-b,right=m.x+b,top=m.ly-px(g.compact?.021:.023),bottom=m.y+g.data.h/2;
-    const rim=w*(f.rings?.464:.486);
+    const rim=w*(f.motion&&f.motion!=='off'?(f.rings?.444:.46):f.rings?.464:.486);
     if(Math.hypot(Math.max(Math.abs(left-w/2),Math.abs(right-w/2)),Math.max(Math.abs(top-w/2),Math.abs(bottom-w/2)))>rim)return '碰到表盘边缘';
     const collides=(x,y,hw,hh)=>right+px(.009)>x-hw&&left-px(.009)<x+hw&&bottom+px(.009)>y-hh&&top-px(.009)<y+hh;
     if(collides(g.cx,g.y,2*g.time.w+g.gap/2,g.time.h/2))return '和时间重叠';

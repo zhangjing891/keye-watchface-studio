@@ -12,8 +12,9 @@
     const needHr=ids.includes('hr')&&g.chart?.id!=='hr';
     const bar=g.kind||f.label?'none':f.bar;
     const useActivity=ids.some(a=>['km','kcal','hr','active','floors','steps','goal','climb','resp','stress','recovery','target','remain','downFloors','floorGoal','descent','moderate','vigorous','week','weekPct','weekGoal'].includes(a))||bar==='steps';
-    const useBattery=ids.includes('battery')||bar==='battery';
-    const useGoal=ids.includes('goal')||bar==='steps';
+    const duet=f.motion==='duet',motion=f.motion&&f.motion!=='off'?K.motionCode(f,g,cols):null;
+    const useBattery=ids.includes('battery')||bar==='battery'||duet;
+    const useGoal=ids.includes('goal')||bar==='steps'||duet;
     let vars=['_background','_digits'];
     let loads=['_background = WatchUi.loadResource(Rez.Drawables.Dial);','_digits = WatchUi.loadResource(Rez.Fonts.TimeDigits);'];
     for(const [enabled,n,id] of [[g.slots.length||g.zone,'_data','SmallDigits'],[f.date,'_days','DayText'],[oled,'_sleepDigits','SleepDigits']]){
@@ -23,7 +24,8 @@
     const add=(...lines)=>a.push(...lines);
     add('// Generated locally by Keye Dial Studio. Watch face updates follow the system minute tick.',
       'using Toybox.Application;','using Toybox.Graphics;','using Toybox.System;','using Toybox.WatchUi;');
-    if(useActivity)add('using Toybox.ActivityMonitor;');
+    if(useActivity||duet)add('using Toybox.ActivityMonitor;');
+    if(motion)add('using Toybox.Math;');
     if(f.date||g.zone||ids.some(id=>['utc','sunrise','sunset'].includes(id)))add('using Toybox.Time;','using Toybox.Time.Gregorian;');
     add('','class KeyeApp extends Application.AppBase {',
       '    function initialize() { AppBase.initialize(); }',
@@ -36,6 +38,7 @@
     if(oled)add('    function onEnterSleep() { _sleeping = true; WatchUi.requestUpdate(); }',
       '    function onExitSleep() { _sleeping = false; WatchUi.requestUpdate(); }');
     if(ins)add(...ins.methods);
+    if(motion)add(...motion.methods);
     if(g.slots.length)add('','    private function numberText(n) {',
       '        if (n == null || n < 0) { return "--"; }',
       '        if (n > 99999) { return (n / 1000).toNumber().toString() + "k"; }',
@@ -59,7 +62,13 @@
       '            dc.setColor(0xBFBFBF, Graphics.COLOR_TRANSPARENT);',
       '            dc.drawText('+g.px(.5)+' + xx[phase], '+(g.px(.5)-Math.floor(g.tiny.h/2))+' + yy[phase], _sleepDigits, hh + ":" + mm, Graphics.TEXT_JUSTIFY_CENTER);',
       '            return;','        }');
+    if(useActivity||duet)add('        var info = ActivityMonitor.getInfo();');
+    if(useBattery)add('        var battery = System.getSystemStats().battery.toNumber();');
+    if(useGoal)add('        var progress = null;',
+      '        if (info.steps != null && info.stepGoal != null && info.stepGoal > 0) {',
+      '            progress = (100.0 * info.steps / info.stepGoal).toNumber();','        }');
     add('        dc.drawBitmap(0, 0, _background);',
+      ...(motion?motion.paint:[]),
       '        dc.setColor('+cols(f.text)+', Graphics.COLOR_TRANSPARENT);',
       '        dc.drawText('+g.digit[0].join(', ')+', _digits, hh, Graphics.TEXT_JUSTIFY_LEFT);');
     if(f.dual)add('        dc.setColor('+cols(f.accent)+', Graphics.COLOR_TRANSPARENT);');
@@ -74,11 +83,6 @@
         '        dc.setColor('+cols(g.dateColor)+', Graphics.COLOR_TRANSPARENT);',
         '        dc.drawText('+g.cx+', '+(g.dy-Math.floor(g.date.h/2))+', _days, dateText, Graphics.TEXT_JUSTIFY_CENTER);');
     }
-    if(useActivity)add('        var info = ActivityMonitor.getInfo();');
-    if(useBattery)add('        var battery = System.getSystemStats().battery.toNumber();');
-    if(useGoal)add('        var progress = null;',
-      '        if (info.steps != null && info.stepGoal != null && info.stepGoal > 0) {',
-      '            progress = (100.0 * info.steps / info.stepGoal).toNumber();','        }');
     if(needHr)add('        var pulse = readPulse();');
     if(ids.includes('km'))add('        var km = "--";',
       '        if (info.distance != null) {','            var distance = info.distance / 100000.0;',
@@ -129,6 +133,7 @@
       '','Run the Connect IQ Simulator first, then use a debug build (omit -r) and:', '',
       '    monkeydo KEYE.prg '+d.id,'','For sideloading, copy the PRG to GARMIN/APPS on the matching device, then disconnect safely and select '+short+'.',
       'The desktop preview uses illustrative activity data. The watch reads system data. Missing measurements appear as --.',
+      ...(f.motion!=='off'?['Dynamic rim: '+f.motion+'. Uses the system minute tick. Disabled in AMOLED sleep mode.']:[]),
       ...(K.panel(f)?['Instrument: '+K.panel(f).name+'. The watch uses cached weather if present. No network calls or GPS recording.',
         'Missing history and unsupported metrics stay blank or show --. Weather is in Celsius, hPa and m/s. Distances are in km; altitude in metres.',
         ...(needHistory?['SensorHistory permission is requested for selected elevation, Body Battery or SpO2 readings.']:[]),

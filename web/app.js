@@ -55,6 +55,8 @@
     $('ambient').classList.toggle('on',ambient);
     $('clock').querySelector('span').textContent=live?'当前时间':'演示时间';
     $('clock').classList.toggle('on',live);
+    $('motion').classList.toggle('on',f().motion!=='off');
+    $('motion').title='动态表盘 · '+K.motionName(f());
     if(compare){
       $('both').innerHTML=P.faces.map((a,i)=>B('choose','<canvas id="cmp'+i+'"></canvas><b>方案 '+('AB'[i])+'　'+K.faceName(a)+(K.flexible(a)&&a.fields.length?' · '+K.arrangeLabel(a):'')+'</b>',P.active===i?'on':'',i)).join('');
       P.faces.forEach((a,i)=>frame($('cmp'+i),a));
@@ -75,11 +77,22 @@
     $('engine').innerHTML=E(providers[ai.provider][0])+' '+I('settings');
     paintStage();updateEditor(keep);updateCards();
   }
+  let saveSeq=0,draftPending=Promise.resolve(true);
   function autosave(){
+    const ticket=++saveSeq;
     try{
+      const large=localStorage.getItem('keye.draft')==='@large';
       localStorage.setItem('keye.draft',JSON.stringify(P));
-      $('saveState').textContent='已保存到本机';
-    }catch{$('saveState').textContent='请另存设计';}
+      if(large)K.removeDraft().catch(()=>{});
+      $('saveState').textContent='已保存到本机';draftPending=Promise.resolve(true);
+    }catch{
+      $('saveState').textContent='正在保存…';
+      draftPending=K.putDraft(copy(P)).then(()=>{
+        if(ticket!==saveSeq)return false;
+        localStorage.setItem('keye.draft','@large');$('saveState').textContent='已保存到本机';return true;
+      }).catch(()=>{if(ticket===saveSeq)$('saveState').textContent='请另存设计';return false;});
+    }
+    return draftPending;
   }
   function remember(before,reloaded=false) {
     if(!reloaded){
@@ -386,6 +399,7 @@
       }
       if(token!==stamp||sel&&document.querySelector('[data-a=redesign]')!==button){if(!sel)toast('设计已变更，保留了您刚才的修改');return;}
       if(sel)close();
+      if(!sel)plans.forEach(a=>a.motion=K.motionFor(prompt,cur.motion));
       edit(()=>{
         if(sel)setFace(plans[0]);
         else {collection=null;P.faces=plans;P.active=0;}
@@ -472,20 +486,27 @@
     const sel=f().theme,uid=P.id;
     let bundle;
     try{bundle=K.build(P,photoImage(f()),action==='install');}catch(e){run=false;throw e;}
-    const button=document.querySelector('#modal [data-a="'+action+'"]'),label=button?.innerHTML;
+    const button=document.querySelector('#modal [data-a="'+(action==='trial'?'inspectTrial':action)+'"]'),label=button?.innerHTML;
     const locked=[...document.querySelectorAll('#modal button:not(:disabled)')];
     const guard=e=>e.preventDefault();
     $('dialog').addEventListener('cancel',guard);$('dialog').dataset.lock='1';locked.forEach(x=>x.disabled=true);
     if(button){button.disabled=true;button.textContent=action==='bundle'?'正在打包…':action==='install'?'正在编译并传输…':'正在编译…';}
     try{
       const res=await native(action,{bundle,name:P.title+'-'+d().id+'-'+variant()});
+      if(action==='trial')return res;
       if(res&&P.id===uid&&sel===f().theme) {
         if(action==='install'){
           modal('已传到手表','<div class="notice good">'+E(res)+'</div><p>安全断开数据线，等手表完成扫描。长按 MENU，进入「表盘」，选择 <b>'+E(bundle.short)+'</b> 并应用。不同机型的菜单名称可能略有差异。</p>',B('close','完成','primary'));
         }else{close();toast(res,6000);}
       }
     }catch(e){
-      if($('dialog').open){toast(e.message);return;}
+      if(action==='trial')throw e;
+      if($('dialog').open){
+        if(['install','compile','simulate'].includes(action)){
+          modal('操作未完成','<div class="notice warn buildIssue">'+E(e.message)+'</div><p>检查目标机型和工具。若传输中断，请先核对手表上的文件，再决定是否重试。可先生成 PRG 留作手动安装。</p>',B('inspect','一键体检')+B('refreshWatch','重新检测','primary'),580);
+        }else toast(e.message);
+        return;
+      }
       throw e;
     }finally{
       run=false;delete $('dialog').dataset.lock;$('dialog').removeEventListener('cancel',guard);
@@ -493,24 +514,36 @@
     }
   }
   const watch=K.watchPanel(native,d,variant,!!web);
+  const shelf=K.portfolio({current:()=>P,image:()=>photoImage(f()),saveFile,
+    openProject:async p=>{const before=copy(P);await restore(p,false);remember(before,true);render();}});
+  const inspection=K.inspector({native,current:()=>P,image:()=>photoImage(f()),
+    change:next=>edit(()=>setFace(next)),compile:()=>projectAction('trial')});
+  const updater=K.updatePanel(native,()=>{if(run)throw Error('请等待设计或编译完成后再更新。');return autosave();});
   async function showWatch(){if(!run)await watch.show();}
   function showHelp(){
     modal('使用刻野','<ol><li><b>先选机型。</b> 左上角选择手表，或连接 USB 后点击「识别手表」。在「效果图」和「屏幕模拟」之间切换，后者会近似机型的分辨率、色深和抖动。</li><li><b>挑两款比较。</b> 点左下「案例库」预览整套案例。也可以点「按数量设计」选 0–12 项，从 45 个指标中选择。点 A、B 分别选择风格和排布，同一画风也能比较两个布局。「外观」里另有简约、多数据与艺术系列。点下方 A、B 或右上角的并排图标。换一组会替换两个方案，Ctrl+Z 可撤回。</li><li><b>自由移动读数。</b> 在按数量设计的表盘上，点「数据排布」可选方阵、环绕、月弧、偏心或星簇。选「环绕」后可拖外圈调整起点，切换顺逆时针，或调节间距。其他排布支持左右对调，偏心布局可把时间放在任一侧。按住读数拖动，放到另一项中心会互换。在排布窗口还可用方向键微调，按住 Shift 每次移 5 像素。改变数量或换排布会重新安排位置。</li><li><b>只改不满意的地方。</b> 点表盘的时间、背景或数据。在右侧改字体、数据和颜色也能立即看到效果。选多数据款后，直接点指标数字就能替换。</li><li><b>用参考图和提示词。</b> 本地模式支持关键词组合。外部模型需在「灵感设计」旁设置接口，会生成可编辑参数。</li><li><b>保存与安装。</b> Ctrl+S 另存一份可编辑设计。点「安装到手表」会检查编译环境。缺什么就提示下载什么，确认后自动安装。首次下载机型包需在浏览器登录 Garmin。用 USB 数据线连接手表，核对机型后点「新增到手表」。</li></ol>'+
       '<p>时间默认演示 10:08，活动数据始终为示例。耗电分数用于方案间比较。示意表壳不随型号变更，实际色彩以手表为准。点击方案下方的电池图标，可对比估算和记录整表实测电量。</p>'+
-      '<p>刻野 · 表盘工坊 1.5.0 　独立制作，与 Garmin 无隶属关系。</p>'+B('notices','查看字体与组件许可','outline'),
+      '<p><b>新功能</b>　在「作品库」保存两套方案并找回历史版本。点击「动态」试播表圈，再用「一键体检」检查读数、机型与编译环境。更新只会在你确认后安装。</p>'+
+      '<p>刻野 · 表盘工坊 1.6.0 　独立制作，与 Garmin 无隶属关系。</p>'+B('updates','检查软件更新','outline')+B('notices','查看字体与组件许可','outline'),
       B('close','开始设计','primary'),520);
   }
   function pop(el) {
     const pop=$('popover');if(!pop.hidden){pop.hidden=true;return;}
     const box=el.getBoundingClientRect();
     pop.innerHTML=B('new',I('plus')+'新建设计','plain')+B('open',I('folder')+'打开设计<small>Ctrl+O</small>','plain')+
-      B('saveProject',I('save')+'保存设计<small>Ctrl+S</small>','plain')+B('rename',I('edit')+'重命名','plain');
-    pop.style.top=box.bottom+7+'px';pop.style.left=Math.min(innerWidth-218,box.left)+'px';pop.hidden=false;
+      B('saveProject',I('save')+'保存设计<small>Ctrl+S</small>','plain')+B('shelfSave',I('albums')+'存入作品库<small>Ctrl+Shift+S</small>','plain')+B('rename',I('edit')+'重命名','plain');
+    pop.hidden=false;pop.style.top=box.bottom+7+'px';pop.style.left=Math.min(innerWidth-pop.offsetWidth-12,box.left)+'px';
   }
   async function action(el) {
     const {a,v}=el.dataset;
     if(a!=='projects')$('popover').hidden=true;
+    if(a.startsWith('shelf'))return shelf.action(a,v);
+    if(a.startsWith('inspect'))return inspection.action(a,v,el);
+    if(a.startsWith('update'))return updater.action(a,v,el);
     switch(a) {
+      case 'motion':K.motionEditor(f(),photoImage(f()),d(),variant(),motion=>{
+        edit(()=>{f().motion=motion;ambient=false;});toast('方案 '+variant()+' · '+K.motionName(f()));
+      });break;
       case 'projects':pop(el);break;
       case 'new':modal('新建设计','<p>当前自动草稿会被新设计取代。想保留这两款表盘，可以先保存一份设计文件。</p>',B('saveProject','先保存设计')+B('reset','新建','primary'));break;
       case 'reset':{const before=copy(P);close();await restore(K.starterProject(),false);remember(before);break;}
@@ -546,7 +579,7 @@
         },false);
         toast(faces.length===1?'已更新方案 '+variant()+'，另一款保持不变':a==='library'?'已套用两款案例 · 点指标就能更换，Ctrl+Z 可撤销':'两款已生成 · '+faces[0].fields.length+' 项数据，可点数字继续更换');
       },photoImage);break;
-      case 'instrument':collection=null;edit(()=>setFace(K.stylePreview(v,f())),false);break;
+      case 'instrument':collection=null;edit(()=>setFace({...K.stylePreview(v,f()),motion:f().motion}),false);break;
       case 'panelSwap':{
         const [slot,id]=v.split('|');edit(()=>swapInstrumentSlot(+slot,id));close();break;
       }
@@ -596,6 +629,7 @@
       case 'savePng':await saveFile('png',png(v),P.title+'-'+(v==='both'?'AB':variant()+'-'+(v==='real'?d().id:v==='share'?'分享图':v==='ambient'?'常亮图':'效果图')));break;
       case 'saveProject':await saveFile('keye',JSON.stringify(P,null,2),P.title);break;
       case 'watch':case 'refreshWatch':await showWatch();break;
+      case 'network':case 'sources':case 'importTools':case 'openToolSource':await watch.network(a,v,el);break;
       case 'selectTool':await watch.select(v);break;
       case 'setupStart':await watch.prepare();break;
       case 'cancelSetup':await watch.cancel(el);break;
@@ -625,7 +659,7 @@
       if(e.target===$('prompt')&&e.ctrlKey&&e.key==='Enter')$('generate').click();return;
     }
     if(['Enter',' '].includes(e.key)&&e.target.getAttribute('role')==='button'){e.preventDefault();if(e.target===$('large'))showParts();else e.target.click();}
-    if(e.ctrlKey){const a={s:'saveProject',z:e.shiftKey?'redo':'undo',y:'redo',o:'open'}[e.key.toLowerCase()];if(a){e.preventDefault();action({dataset:{a}}).catch(fail);}}
+    if(e.ctrlKey){const a={s:e.shiftKey?'shelfSave':'saveProject',z:e.shiftKey?'redo':'undo',y:'redo',o:'open'}[e.key.toLowerCase()];if(a){e.preventDefault();action({dataset:{a}}).catch(fail);}}
   });
   $('editor').addEventListener('change',e=>{
     const el=e.target,k=el.dataset.field;
@@ -772,7 +806,7 @@
     await K.ready();
     try{
       const saved=localStorage.getItem('keye.draft');
-      if(saved){await restore(JSON.parse(saved),false);$('saveState').textContent='已保存到本机';}
+      if(saved){await restore(saved==='@large'?await K.readDraft():JSON.parse(saved),false);$('saveState').textContent='已保存到本机';}
       else{P=K.starterProject();render();}
     }catch{P=K.starterProject();render();toast('未能恢复本机草稿，已打开默认方案');}
     if(web){
@@ -785,6 +819,7 @@
     await document.querySelector('.case').decode().catch(()=>{shell=false;paintStage();});
     K.app={get project(){return copy(P);},get ref(){return photoImage(f());},render,restore,showWatch,readRef,loadDesign,png,native,showParts,action};
     window.dispatchEvent(new Event('keye-ready'));
+    if(web)updater.start();
   }
   start().catch(e=>{$('loading').textContent='无法启动设计器。'+e.message;});
 })(window.K);

@@ -38,11 +38,13 @@ namespace Keye {
             catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
         }
         internal static Map Plan(SdkConfig info,bool official){
-            long bytes=0,peak=0,used=0;
+            long bytes=0,peak=0,used=0,cached=0;
             var sizes=new Map();
             Action<string,ToolPackage> count=(key,p)=>{
-                sizes[key]=p.Length;
-                bytes+=p.Length;peak=Math.Max(peak,used+p.Length+p.Unpacked);used+=p.Unpacked;
+                var stored=TransferCache.Cached(Root,p);
+                var remaining=p.Length-stored;
+                cached+=stored;sizes[key]=remaining;
+                bytes+=remaining;peak=Math.Max(peak,used+remaining+p.Unpacked);used+=p.Unpacked;
             };
             if(info.Java==null)count("java",ToolPackage.Java);
             if(info.Bin==null)count("sdk",ToolPackage.Sdk);
@@ -51,13 +53,15 @@ namespace Keye {
                 else sizes["profile"]=0;
                 peak=Math.Max(peak,used+64L*1024*1024);
             }
-            return new Map{{"bytes",bytes},{"space",peak==0?0:peak+48L*1024*1024},{"sizes",sizes}};
+            return new Map{{"bytes",bytes},{"cached",cached},{"space",peak==0?0:peak+48L*1024*1024},{"sizes",sizes}};
         }
         internal static Map Describe(SdkConfig info){
             var props=new Map{{"sdk",info.Bin!=null},{"profile",info.Profile!=null},{"java",info.Java!=null},
                 {"version",info.Version??""},{"javaVersion",info.JavaVersion??""},{"reference",info.IsReference},
                 {"badJava",info.BadJava},{"badSdk",info.BadSdk},{"badProfile",info.BadProfile},
                 {"simulator",info.CanSimulate},{"missing",Missing(info)},{"root",Root},{"free",Free(Root)}};
+            props["compat"]=Compatibility.Inspect(info);
+            props["simulation"]=SimulatorProfile.Status(info);
             if(!info.Ready){
                 props["auto"]=Plan(info,false);
                 props["official"]=Plan(info,true);
@@ -290,7 +294,7 @@ namespace Keye {
                 Directory.CreateDirectory(root);
                 using(var client=new HttpClient(NewTransport())){
                     client.Timeout=Timeout.InfiniteTimeSpan;
-                    client.DefaultRequestHeaders.UserAgent.ParseAdd("KeyeStudio/1.5");
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd("KeyeStudio/1.6");
                     await InstallTools(client,root,info);
                     if(info.Profile==null&&SdkConfig.Detect(id).Profile==null){
                         current="profile";

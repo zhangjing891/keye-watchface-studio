@@ -180,14 +180,14 @@ namespace Keye {
             foreach(var file in Directory.GetFiles(dir,"*.json").Where(p=>Path.GetFileName(p).StartsWith(prefix,StringComparison.Ordinal)).OrderBy(t=>t)){
                 var bundle=App.Json().Deserialize<Map>(File.ReadAllText(file));var device=App.Str(bundle,"id");
                 var cfg=SdkConfig.Detect(device);
-                string scratch=Path.Combine(dir,"test-"+Guid.NewGuid().ToString("N"));
+                string scratch=Path.Combine(dir,Guid.NewGuid().ToString("N"));
                 try{
                     var prg=Toolchain.Compile(bundle,cfg,scratch,Path.Combine(path,"keys"),false,CancellationToken.None).GetAwaiter().GetResult();
                     File.Copy(prg,Path.ChangeExtension(file,".prg"),true);
                     Check(File.Exists(prg)&&!File.Exists(Path.Combine(scratch,"developer.der")),Path.GetFileName(file)+" "+device+" "+new FileInfo(prg).Length+" bytes, no plaintext key");
                     pass++;
                 }catch(Exception ex){Console.Error.WriteLine("FAIL "+file+" "+ex.Message);fails++;}
-                finally{if(Directory.Exists(scratch))Directory.Delete(scratch,true);}
+                finally{Toolchain.DeleteBuildDirectory(dir,scratch);}
             }
             Console.WriteLine("Builds passed "+pass+"; failed "+fails);
             return (pass==0||fails>0)?1:0;

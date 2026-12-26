@@ -10,7 +10,7 @@ function parts(){
   const css=read(web,'style.css').split(':root')[0].replace(/url\("fonts\/([^"]+)"\)/g,(_,f)=>'url("data:font/ttf;base64,'+b64(web,'fonts',f)+'")')+read(__dirname,'trial.css');
   const licenses=fs.readdirSync(path.join(web,'fonts')).filter(f=>f.endsWith('.txt')).sort().map(f=>read(web,'fonts',f)).join('\n\n');
   const assets=Object.fromEntries(['crane','wave','eclipse','tiger'].map(k=>[k,'data:image/png;base64,'+b64(web,'illustrations',k+'.png')]));
-  const source=['devices','model','art','render','panels','studio-faces','composition','studio-art','panel-art'].map(f=>read(web,f+'.js')).join('\n');
+  const source=['devices','model','art','motion','render','panels','studio-faces','composition','studio-art','panel-art'].map(f=>read(web,f+'.js')).join('\n');
   if(!source.includes("'illustrations/'+key+'.png'"))throw Error('Check new art path');
   const embedded=source.replace("'illustrations/'+key+'.png'",()=>JSON.stringify(assets)+'[key]')+'\n'+read(__dirname,'trial.js');
   if(/<\/script/i.test(embedded))throw Error('Script delimiter in source');

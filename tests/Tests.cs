@@ -15,6 +15,8 @@ namespace Keye {
         static void Check(bool cond,string label){if(!cond)throw new Exception(label);Console.WriteLine("PASS  "+label);}
         internal static int Native(string[] args) {
             var outDir=Path.GetFullPath(args[1]);Directory.CreateDirectory(outDir);
+            if(args.Length>2&&args[2]=="--delivery")return DeliveryChecks(outDir,args.Skip(3).ToArray()).GetAwaiter().GetResult();
+            if(args.Length>2&&args[2]=="--online")return OnlineChecks(outDir,args.Skip(3).ToArray()).GetAwaiter().GetResult();
             if(args.Length>2&&args[2]=="--setup")return SetupChecks(outDir,args.Skip(3).ToArray()).GetAwaiter().GetResult();
             if(args.Length>2&&args[2]=="--downloads")return SetupDownloads(outDir).GetAwaiter().GetResult();
             if(args.Length==6&&args[2]=="--local-matrix"){
@@ -28,6 +30,10 @@ namespace Keye {
                 return CompileMatrix(outDir,"");
             }
             if(args.Length>2&&args[2]=="--art-debug")return ArtDebug(outDir,args.Skip(3).ToArray());
+            if(args.Length>3&&args[2]=="--frame-debug"){
+                SdkConfig.Sandbox=Path.Combine(outDir,"matrix-pc");
+                return ArtDebug(outDir,args.Skip(3).ToArray());
+            }
             if(args.Length>2&&args[2]=="--art-examples")return CompileExamples(outDir,true);
             if(args.Length>2&&args[2]=="--examples")return CompileExamples(outDir);
             if(args.Length>2&&args[2]=="--tour")return Tour(outDir,args.Skip(3).ToArray());
@@ -127,6 +133,9 @@ namespace Keye {
             Console.WriteLine(await Script("document.querySelector('.case').naturalWidth"));
             Check(await Script("document.querySelector('.case').naturalWidth>1000")=="true","embedded image");
             if(args.Length>1&&args[1]=="--quick")return;
+            if(args.Length>1&&args[1]=="--check-designs"){await CheckDesigns(args.Skip(2).ToArray());return;}
+            if(args.Length>1&&args[1]=="--workspace"){await Workspace(args.Skip(2).ToArray());return;}
+            if(args.Length>1&&args[1]=="--reopen"){await Reopen();return;}
             if(args.Length>1&&args[1]=="--setup-ui"){await SetupUi(args.Skip(2).ToArray());return;}
             if(args.Length>1&&(args[1]=="--forms"||args[1]=="--arrangements")){await Forms(args[1]=="--forms");return;}
             if(args.Length>1&&args[1]=="--rotation"){await Rotation();return;}

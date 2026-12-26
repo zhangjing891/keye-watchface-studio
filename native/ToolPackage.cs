@@ -82,18 +82,19 @@ namespace Keye {
         internal static HttpMessageHandler Transport(){
             var h=new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false,UseDefaultCredentials=false};
             // .NET Framework normally uses the Windows proxy. Also support an explicit HTTPS_PROXY.
-            Uri proxy;
-            if(Uri.TryCreate(Environment.GetEnvironmentVariable("HTTPS_PROXY"),UriKind.Absolute,out proxy)&&
-               proxy.Scheme=="http"&&proxy.UserInfo==""&&proxy.Query==""&&proxy.Fragment=="")h.Proxy=new WebProxy(proxy);
+            var proxy=NetworkCheck.ExplicitProxy();
+            if(proxy!=null)h.Proxy=new WebProxy(proxy);
             return h;
         }
-        private async Task DownloadOnce(HttpClient client,string path,Action<long> report,CancellationToken stop){
+        private async Task DownloadOnce(HttpClient client,string path,long offset,Action<long> report,CancellationToken stop){
             var uri=new Uri(Url);bool github=uri.Host=="github.com";
             for(int redirects=0;redirects<=4;redirects++){
                 stop.ThrowIfCancellationRequested();
                 using(var idle=CancellationTokenSource.CreateLinkedTokenSource(stop)){
                     idle.CancelAfter(45000);
-                    using(var response=await client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,idle.Token).ConfigureAwait(false)){
+                    using(var request=new HttpRequestMessage(HttpMethod.Get,uri)){
+                    if(offset>0)request.Headers.Range=new System.Net.Http.Headers.RangeHeaderValue(offset,null);
+                    using(var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,idle.Token).ConfigureAwait(false)){
                         int code=(int)response.StatusCode;
                         if(new[]{301,302,303,307,308}.Contains(code)){
                             Uri next;
@@ -101,15 +102,24 @@ namespace Keye {
                                 throw new InvalidDataException(Name+" 的下载跳转未通过安全检查，请使用手动设置。");
                             uri=next;continue;
                         }
-                        if(code==408||code==429||code>=500)throw new HttpRequestException();
-                        if(code!=200)throw new InvalidDataException(Name+" 下载失败（HTTP "+code+"）。可重试或使用手动设置。");
-                        if(response.Content.Headers.ContentLength.HasValue&&response.Content.Headers.ContentLength.Value!=Length)
+                        if(code==408||code==429||code>=500)throw new HttpRequestException("HTTP "+code);
+                        if(code==416&&offset>0){File.Delete(path);throw new HttpRequestException("HTTP 416");}
+                        if(code==206){
+                            var range=response.Content.Headers.ContentRange;
+                            if(range==null||range.Unit!="bytes"||range.From!=offset||range.Length!=Length||range.To!=Length-1){
+                                if(offset>0)File.Delete(path);
+                                throw new HttpRequestException("服务器未返回对应字节范围");
+                            }
+                        }else if(code==200)offset=0;
+                        else throw new InvalidDataException(Name+" 下载失败（HTTP "+code+"）。请检查代理或从官方来源手动下载。");
+                        if(response.Content.Headers.ContentLength.HasValue&&response.Content.Headers.ContentLength.Value!=Length-offset)
                             throw new InvalidDataException(Name+" 的文件大小与发布记录不符。已停止安装，请检查官方版本。");
                         using(var input=await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                         using(var close=idle.Token.Register(()=>input.Dispose()))
-                        using(var output=new FileStream(path,FileMode.Create,FileAccess.Write,FileShare.None,131072,true)){
+                        using(var output=new FileStream(path,offset==0?FileMode.Create:FileMode.Append,FileAccess.Write,FileShare.None,131072,true)){
+                            if(output.Length!=offset)throw new IOException("本地缓存已变化");
                             byte[] buffer=new byte[131072];
-                            long total=0;
+                            long total=offset;
                             var timer=Stopwatch.StartNew();
                             while(true){
                                 idle.CancelAfter(45000);
@@ -124,6 +134,7 @@ namespace Keye {
                         }
                         return;
                     }
+                    }
                 }
             }
             throw new InvalidDataException(Name+" 下载重定向过多。");
@@ -131,22 +142,26 @@ namespace Keye {
         internal async Task Download(HttpClient client,string path,Action<string,long,long> report,CancellationToken stop){
             for(int retry=0;;retry++){
                 stop.ThrowIfCancellationRequested();
-                string title=(retry==0?"正在下载 ":"正在重试 ")+Name;
-                report(title,0,Length);
+                long offset=TransferCache.Length(path,Length);
+                string title=(offset>0?"正在续传 ":retry==0?"正在下载 ":"正在重试 ")+Name;
+                report(title,offset,Length);
                 try{
-                    await DownloadOnce(client,path,n=>report(title,n,Length),stop).ConfigureAwait(false);
-                    break;
+                    if(offset<Length)await DownloadOnce(client,path,offset,n=>report(title,n,Length),stop).ConfigureAwait(false);
+                    stop.ThrowIfCancellationRequested();
+                    report("校验 "+Name+" · SHA-256",0,0);
+                    if(FileHash(path,stop)==Sha256)return;
+                    File.Delete(path);
+                    if(offset>0&&retry<2)continue;
+                    throw new InvalidDataException(Name+" 的 SHA-256 校验不一致，文件不会运行。请检查版本或选择本机已有工具。");
                 }catch(Exception e)when(e is HttpRequestException||e is OperationCanceledException||e is WebException||e is ObjectDisposedException||e is IOException){
 #if TEST
                     Console.WriteLine("Transfer: "+(e.InnerException as WebException)?.Status+" "+e.GetBaseException().GetType().Name+" / TLS "+ServicePointManager.SecurityProtocol);
 #endif
                     stop.ThrowIfCancellationRequested();
-                    if(retry>=2)throw new IOException(Name+" 下载中断。请检查网络、代理和磁盘空间后重试，或选择本机已有工具。");
+                    if(retry>=2)throw new IOException(Name+" 下载中断。"+NetworkCheck.Advice(e)+" 已下载的部分会在重试时复用。");
                     await Task.Delay(1100*(retry+1),stop).ConfigureAwait(false);
                 }
             }
-            report("校验 "+Name+" · SHA-256",0,0);
-            if(FileHash(path,stop)!=Sha256)throw new InvalidDataException(Name+" 的 SHA-256 校验不一致，文件不会运行。请检查版本或选择本机已有工具。");
         }
         internal static string Destination(string root,string relative){
             if(string.IsNullOrWhiteSpace(relative)||relative.Contains("\\")||relative.StartsWith("/")||
@@ -217,7 +232,8 @@ namespace Keye {
         internal async Task<string> Prepare(HttpClient http,string root,Action<string,long,long> report,CancellationToken stop){
             string work=PrivateDirectory(root,".setup-");
             try{
-                string archive=Path.Combine(work,"download.part"),payload=Path.Combine(work,"payload");
+                string archive=TransferCache.Packages.Contains(this)?TransferCache.PathFor(root,this,true):Path.Combine(work,"download.part");
+                string payload=Path.Combine(work,"payload");
                 await Download(http,archive,report,stop).ConfigureAwait(false);
                 Directory.CreateDirectory(payload);
                 if(this==Helper)ExpandCli(archive,payload,stop);else ExpandZip(archive,payload,report,stop);
@@ -228,6 +244,7 @@ namespace Keye {
                 string final=Path.Combine(root,Folder);
                 if(Directory.Exists(final)||File.Exists(final))final+="-"+Guid.NewGuid().ToString("N").Substring(0,8);
                 Directory.Move(payload,final);
+                try{File.Delete(archive);}catch(IOException){}catch(UnauthorizedAccessException){}
                 return final;
             }finally{Clean(root,work,".setup-");}
         }

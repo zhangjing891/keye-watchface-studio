@@ -27,6 +27,8 @@
 #tryPick,#tryGhost{position:absolute;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #1118,inset 0 0 0 1px #1118;border:1.5px dashed #fff4bc;border-radius:10px}
 #tryGhost{border-color:#ff695c;background:#d2271e38}
 #tryInfo[data-warning]{color:#a5341c}
+#tryTimeline{display:flex;align-items:center;width:100%;gap:12px}
+#tryTimeline output{white-space:nowrap;font-size:13px}
 #tryIt #tryReset{border:0;color:#ab4518;font-size:13px;padding:2px;background:transparent}
 #tryIt #tryReset:hover{text-decoration:underline}
 #tryPad.turning::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid #b956254d;pointer-events:none}

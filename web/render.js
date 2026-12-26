@@ -133,6 +133,7 @@
       c.fillStyle='#000';c.fillRect(0,0,w,w);
       centered(c,g.tiny,hh+':'+mm,g.px(.5)+g.px([-.055,0,.055,0][clock.m%4]),g.px(.5)+g.px([0,-.07,0,.07][clock.m%4]),'#bfbfbf');return;
     }
+    if(f.motion&&f.motion!=='off')K.drawMotion(c,f,g,clock);
     string(c,g.time,hh,...digit[0],f.text);
     string(c,g.time,mm,...digit[1],f.dual?f.accent:f.text);
     if(f.date) centered(c,date,dateText(f,clock),cx,dy,dateColor);
@@ -210,5 +211,5 @@
     return resources;
   }
   const ready=()=>Promise.all([...K.fonts.map(f=>document.fonts.load(fontCss(f[0],100),'0123456789')),K.loadArt()]).then(()=>{measures.clear();cache.clear();});
-  Object.assign(K,{geom,dateBox,dateText,paint,fontCss,drawSymbol,hitPart,exportResources,ready,launcher,clearCache:()=>cache.clear()});
+  Object.assign(K,{geom,dateBox,dateText,paint,fontCss,drawSymbol,hitPart,exportResources,ready,launcher,drawBase:base,clearCache:()=>cache.clear()});
 })(window.K);

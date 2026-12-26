@@ -180,12 +180,21 @@ namespace Keye {
                 if(stream!=null)try{stream.Revert();}catch{}
                 throw new IOException("未确认写入 "+filename+"。请先检查手表目录，暂勿重试。Windows 0x"+ex.HResult.ToString("X8"),ex);
             }finally{Marshal.FreeCoTaskMem(count);Release(stream);Release(values);}
-            for(int k=0;k<10;k++){
-                Thread.Sleep(200);
-                var file=Items(folder).SingleOrDefault(x=>x.Match(filename));
-                if(file!=null&&Read(file.Id,data.Length).SequenceEqual(data))return;
-            }
+            // Some MTP implementations publish metadata first and briefly reject stream reads.
+            // Retry enumeration and readback only. Never retry the create or the write.
+            if(VerifyReadback(()=>{
+                var hits=Items(folder).Where(x=>x.Match(filename)).Take(2).ToArray();
+                return hits.Length==1?Read(hits[0].Id,data.Length):null;
+            },data,Thread.Sleep))return;
             throw new IOException("手表未能回读校验 "+filename+"。请先检查 GARMIN/APPS，暂勿重试。");
+        }
+        internal static bool VerifyReadback(Func<byte[]> read,byte[] expected,Action<int> delay){
+            for(int i=0;i<12;i++){
+                delay(i<4?200:500);
+                try{var bytes=read();if(bytes!=null&&bytes.SequenceEqual(expected))return true;}
+                catch(Exception e)when(e is COMException||e is IOException){}
+            }
+            return false;
         }
     }
 }

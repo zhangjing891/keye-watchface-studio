@@ -56,6 +56,7 @@
   const buttons=(values,k)=>values.map(([v,text])=>'<button type="button" data-'+k+'="'+v+'">'+text+'</button>').join('');
   for(const d of K.devices)$('Device').add(option(d.id,d.name));
   for(const t of K.studios)$('Art').add(option(t.id,t.name));
+  for(const motion of ['off','comet','solar','tide','duet'])$('Motion').add(option(motion,K.motionName({motion})));
   $('Deck').add(option(-1,'自选'));
   K.decks.forEach(([name],i)=>$('Deck').add(option(i,name)));
   for(const [group,list] of K.groups){
@@ -80,11 +81,40 @@
     }
     return K.arrangements.find(q=>q[0]===f.arrange)[1]+(f.flipX?' · 对调':'');
   }
+  let timer=null;
+  function pause(){
+    clearInterval(timer);timer=null;
+    $('Play').textContent='快进预览';on($('Play'),false);
+  }
+  function preview(f){
+    const t=+$('Minute').value,h=Math.floor(t/60),m=t%60;
+    const stepPct=Math.floor(t*100/1439),battery=100-Math.floor(t*65/1439);
+    const still=!f.motion||f.motion==='off',progress=f.motion==='duet';
+    const clock=still?K.demo:{...K.demo,h,m,...(progress?{stepPct,battery}:{})};
+    K.paint($('Dial'),f,{d:K.device(p.device),w:720,real,clock});
+    const label=[h,m].map(v=>String(v).padStart(2,'0')).join(':');
+    $('Time').textContent=progress?'步数 '+stepPct+'% · 电量 '+battery+'%':label;
+    $('Minute').setAttribute('aria-valuetext',label);
+  }
+  $('Motion').onchange=e=>use(f=>f.motion=e.target.value);
+  $('Minute').oninput=()=>{pause();preview(face());};
+  $('Play').onclick=()=>{
+    if(timer){pause();return;}
+    if(!live||drag||rangeBase)return;
+    on($('Play'),true);$('Play').textContent='暂停快进';
+    timer=setInterval(()=>{
+      const area=pad.getBoundingClientRect();
+      if(document.hidden||drag||rangeBase||area.bottom<0||area.top>innerHeight){pause();return;}
+      const step=['solar','duet'].includes(face().motion)?24:1;
+      $('Minute').value=(+$('Minute').value+step)%1440;preview(face());
+    },180);
+  };
+  window.addEventListener('pagehide',pause);
   const pitch=(x,y)=>Math.atan2(x-.5,.5-y)*180/Math.PI;
   function show(f=face(),index=pos){
     const d=K.device(p.device),o=K.orbitState(f),n=f.fields.length;
     const orbit=n&&f.arrange==='orbit';
-    K.paint($('Dial'),f,{d,w:720,real});
+    preview(f);
     const at=o.start*Math.PI/180;
     $('Grip').hidden=!orbit;
     $('Grip').style.left=(50+50*Math.sin(at))+'%';$('Grip').style.top=(50-50*Math.cos(at))+'%';
@@ -106,6 +136,8 @@
   }
   function draw(msg=initial){
     const f=face(),n=f.fields.length,orbit=f.arrange==='orbit';
+    pause();$('Motion').value=f.motion||'off';
+    $('Timeline').hidden=$('Play').disabled=$('Motion').value==='off';
     $('Message').textContent=msg;$('Device').value=p.device;$('Art').value=f.panel;
     $('CountText').textContent=n+' 项';$('Date').checked=f.date;on($('Real'),real);
     $('Deck').value=decks[p.active];$('Deck').disabled=!n;
