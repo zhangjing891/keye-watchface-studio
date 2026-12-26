@@ -1,10 +1,32 @@
 # 刻野 · 表盘工坊 1.4.0
 
-中文 Windows 桌面工具。选择圆形佳明手表，在电脑上对比两款表盘、调整字体和数据、导出 PNG、可编辑设计或独立的 Connect IQ 工程。默认本地渲染，无需 API 密钥。此项目独立开发，与 Garmin 无隶属关系。
+用 Windows 电脑给自己的佳明圆屏手表设计表盘。选好想看的数据和画风，一次生成两款，拖动读数就能改位置。这个工具由个人独立开发，与 Garmin 无隶属关系。
 
-## 先跑起来
+**[免费下载 Windows x64 便携版（约 39 MB）](https://github.com/zhangjing891/keye-watchface-studio/releases/download/v1.4.0/KeyeStudio-1.4.0-Windows-x64.zip)**　·　[发行说明与校验值](https://github.com/zhangjing891/keye-watchface-studio/releases/tag/v1.4.0)　·　[快速上手](docs/快速上手.txt)
 
-环境为 Windows x64、.NET Framework 4.8、.NET Framework 4.8 Developer Pack、带 Roslyn 的 .NET SDK 7 或以上版本、Microsoft Edge WebView2 Runtime。运行打包的桌面程序只需要 .NET Framework 4.8 和 WebView2 Runtime。
+**使用范围**　刻野 · 表盘工坊的源码已公开，软件可免费下载、免费使用。项目目前未采用开源许可证，暂未授权再发布本项目的源码、程序或修改版。欢迎分享本仓库或发行页链接。第三方组件和字体按各自的许可使用。
+
+## 第一次做表盘
+
+1. **打开工具。** 下载上面的 Windows 便携版，解压整个文件夹。想先试试，可以用 Edge 或 Chrome 打开 `图解指南.html`，点击「离线试排」。完整编辑器是 `KeyeStudio.exe`。直接使用无需下载 Source code。
+2. **选数据与画风。** 选手表型号，点「按数量设计」。从 45 个指标里选 0–12 项，时间和日期另算。给 A、B 两款选择不同画风或排布，再点「生成两款」。
+3. **挪到顺眼为止。** 直接拖动单项，或在「数据排布」里旋转整圈。按 Ctrl+S 保存两款设计，之后可以再改。也能导出预览图和 Connect IQ 工程。
+
+试试在「灵感设计」的本地模式里输入下面这句话，看看海浪上的六项数据怎么排。
+
+> 浮世逐浪，6 项数据，环绕，三点钟开始，逆时针，间隔 34 度
+
+![两组表盘预览。上排是六项读数的三种旋转方式，下排是十项读数的偏心与环绕排布。图中均为演示数据。](docs/watchface-layouts.png)
+
+## 需要准备什么
+
+- **在电脑上设计、预览和导出**，无需写代码、连接手表或填写 API 密钥。桌面版依赖 .NET Framework 4.8 和 Microsoft Edge WebView2 Runtime。程序尚未使用 Windows Authenticode 签名。
+- **想让 AI 帮忙拟方案**，可以在「灵感设计」中接入 OpenAI，模型会在已有模板中给出可调整的参数。使用自己的密钥，API 可能另行计费。本地模式不调用外部模型。
+- **要编译并装到手表**，还需 [Garmin Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/)、对应机型包和 Java 17。50 个圆屏预览配置只用于试排，实际支持情况取决于机型和所选功能。预览使用示例读数，颜色、传感器数据和续航以实表为准。
+
+## 从源码构建桌面版
+
+开发环境为 Windows x64、.NET Framework 4.8 及其 Developer Pack、带 Roslyn 的 .NET SDK 7 或以上版本、Microsoft Edge WebView2 Runtime。
 
 在源码根目录的 PowerShell 执行
 
@@ -15,7 +37,7 @@
 
 构建脚本首先查找本地 WebView2 依赖，首次缺失时从 NuGet 下载 Microsoft.Web.WebView2 1.0.4402.50 并比对锁定的 SHA-256。离线使用已解压、可信的同版本 NuGet 包时，可执行 `.\build.ps1 -WebView2Path 'D:\deps\webview2'`。这个目录下应有 `lib\net462` 和 `runtimes\win-x64\native`。无需 Node.js 或前端构建器。
 
-桌面版 EXE 内嵌字体、网页、图片及 WebView2 SDK 组件。启动时将本机加载器释放到当前用户的本地应用数据目录并核对哈希。发布时需随附下述许可文件。本项目没有配置 Windows Authenticode 证书。
+桌面版 EXE 内嵌字体、网页、图片及 WebView2 SDK 组件。启动时将本机加载器释放到当前用户的本地应用数据目录并核对哈希。官方便携版随附第三方许可文件。本项目没有配置 Windows Authenticode 证书。
 
 ## 功能与文件
 
