@@ -63,14 +63,15 @@ namespace Keye {
             var body=App.Str(msg,"body");
             Atomic(path,kind=="png"?Png(body):App.Utf8.GetBytes(body));return path;
         }
-        private static readonly Lazy<string[]> Devices=new Lazy<string[]>(()=>{
+        private static readonly Lazy<Dictionary<string,int>> Devices=new Lazy<Dictionary<string,int>>(()=>{
             string raw=App.Html("devices.js");
             var items=App.Json().Deserialize<List<Map>>(raw.Substring(raw.IndexOf('[')).Trim().TrimEnd(';'));
-            return items.Select(x=>App.Str(x,"id")).Where(x=>Regex.IsMatch(x,@"\A[a-z0-9]{3,35}\z")).Distinct().ToArray();
+            return items.Where(x=>Regex.IsMatch(App.Str(x,"id"),@"\A[a-z0-9]{3,35}\z")).ToDictionary(x=>App.Str(x,"id"),x=>Convert.ToInt32(x["size"]));
         });
-        internal static IEnumerable<string> ModelIds()=>Devices.Value;
+        internal static IEnumerable<string> ModelIds()=>Devices.Value.Keys;
+        internal static int ModelSize(string id)=>Devices.Value[ValidateDevice(id)];
         internal static string ValidateDevice(string id) {
-            if(!Devices.Value.Contains(id))throw new Exception("当前版本没有收录该机型。");
+            if(string.IsNullOrEmpty(id)||!Devices.Value.ContainsKey(id))throw new Exception("当前版本没有收录该机型。");
             return id;
         }
         public static Dictionary<string,byte[]> Files(Map bundle){

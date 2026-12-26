@@ -15,6 +15,18 @@ namespace Keye {
         static void Check(bool cond,string label){if(!cond)throw new Exception(label);Console.WriteLine("PASS  "+label);}
         internal static int Native(string[] args) {
             var outDir=Path.GetFullPath(args[1]);Directory.CreateDirectory(outDir);
+            if(args.Length>2&&args[2]=="--setup")return SetupChecks(outDir,args.Skip(3).ToArray()).GetAwaiter().GetResult();
+            if(args.Length>2&&args[2]=="--downloads")return SetupDownloads(outDir).GetAwaiter().GetResult();
+            if(args.Length==6&&args[2]=="--local-matrix"){
+                SdkConfig.Sandbox=Path.Combine(outDir,"matrix-pc");
+                SdkConfig.SetFolder("java",Path.GetFullPath(args[3]));
+                SdkConfig.SetFolder("sdk",Path.GetFullPath(args[4]));
+                foreach(string id in Storage.ModelIds()){
+                    string file=ToolChecks.ProfilePath(Path.GetFullPath(args[5]),id);
+                    if(ToolChecks.Profile(file,id))SdkConfig.SetFolder("profile."+id,file);
+                }
+                return CompileMatrix(outDir,"");
+            }
             if(args.Length>2&&args[2]=="--art-debug")return ArtDebug(outDir,args.Skip(3).ToArray());
             if(args.Length>2&&args[2]=="--art-examples")return CompileExamples(outDir,true);
             if(args.Length>2&&args[2]=="--examples")return CompileExamples(outDir);
@@ -92,6 +104,7 @@ namespace Keye {
         }
         internal static async Task Run(Form host,WebView2 view,string[] args) {
             form=host;dir=Path.GetFullPath(args[0]);web=view;
+            if(args.Length>1&&args[1]=="--setup-ui")SdkConfig.Sandbox=Path.Combine(dir,"pc-"+Guid.NewGuid().ToString("N").Substring(0,8));
             await Resize(1380,866);
             for(int i=0;i<80;i++){
                 if(await Script("!!window.K?.app")=="true")break;
@@ -114,6 +127,7 @@ namespace Keye {
             Console.WriteLine(await Script("document.querySelector('.case').naturalWidth"));
             Check(await Script("document.querySelector('.case').naturalWidth>1000")=="true","embedded image");
             if(args.Length>1&&args[1]=="--quick")return;
+            if(args.Length>1&&args[1]=="--setup-ui"){await SetupUi(args.Skip(2).ToArray());return;}
             if(args.Length>1&&(args[1]=="--forms"||args[1]=="--arrangements")){await Forms(args[1]=="--forms");return;}
             if(args.Length>1&&args[1]=="--rotation"){await Rotation();return;}
             if(args.Length>1&&args[1]=="--visual-proof"){await CompareExportedArtwork();return;}

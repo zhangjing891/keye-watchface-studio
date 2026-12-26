@@ -1,0 +1,39 @@
+.toolPanel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:13px}
+.toolPanel>.row{margin:0;min-height:0}
+.toolPanel>.row>b{font-size:15px}
+.toolIntro{line-height:1.55;color:#59615a}
+.toolComponents,.toolSteps{gap:11px;padding:15px 17px}
+.toolComponents .statusLine small,.toolSteps .statusLine small{color:#316d43;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.toolComponents .warn small,.toolSteps .warn small{color:#9c4114}
+.toolMethod,.toolDestination,.toolAgreement,.toolJre,.toolMeter>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.toolMethod label{font-weight:600}
+.toolMethod select{padding:7px 9px}
+.modalContent .toolNote{margin:0;line-height:1.65}
+.toolMethod+.toolNote{margin-top:-6px}
+.toolDestination{padding:10px 12px;background:#f7f7f5;border-radius:10px;user-select:text}
+.toolDestination>div{min-width:0;line-height:1.55}
+.toolDestination small{display:block;overflow-wrap:anywhere;color:#626961;font-size:12px}
+.toolDestination button{color:#9b4011}
+.toolConsents{display:grid;gap:5px}
+.toolAgreement label{display:flex;gap:8px;align-items:center;cursor:pointer;line-height:1.55}
+.toolAgreement input{flex:none}
+.toolJre{color:#626961;font-size:12px}
+.toolLink{color:#9a3b12;font-weight:500;padding:2px 4px;min-height:22px;font-size:12px;gap:4px;border-radius:4px}
+.toolLink:hover{background:var(--warm)}
+.toolLink svg.ic{width:13px;height:13px}
+.usbLine{display:flex;align-items:center;gap:7px;padding-top:12px;border-top:1px solid var(--line);color:#606762;overflow-wrap:anywhere}
+.usbLine .ic{color:var(--muted)}
+.usbLine button{margin-left:auto;min-height:32px;padding:0 10px}
+.usbLine.connected,.usbLine.connected .ic{color:#25683e}
+.toolPanel details p{padding:5px 0}
+.toolPanel details{line-height:1.5}
+.toolManual .hrow{flex-wrap:wrap;gap:4px}
+.toolMeter>div{min-height:24px;font-size:13px}
+.toolMeter span{font-size:12px;color:#606962;font-variant-numeric:tabular-nums;white-space:nowrap}
+.toolMeter progress{display:block;width:100%;height:12px;margin-top:10px;accent-color:var(--o)}
+@media (max-height:740px){
+  .toolPanel{gap:9px}
+  .toolComponents{gap:7px;padding:11px 14px}
+  .toolPanel .toolDestination{padding:7px 10px}
+  .toolPanel .usbLine{padding-top:8px}
+}

@@ -5,13 +5,14 @@
   let requestNo=0;
   if(web)web.addEventListener('message',event=>{
     const p=pending.get(event.data.no); if(!p)return;
+    if(event.data.progress){p.onProgress?.(event.data.progress);return;}
     pending.delete(event.data.no);
     if(event.data.ok)p.resolve(event.data.result);else p.reject(Error(event.data.error||'请求未完成'));
   });
-  function native(action,data={}) {
+  function native(action,data={},onProgress) {
     if(!web)return Promise.reject(Error('此操作需要从 Windows 版刻野打开'));
     return new Promise((resolve,reject)=>{
-      const no=++requestNo;pending.set(no,{resolve,reject});
+      const no=++requestNo;pending.set(no,{resolve,reject,onProgress});
       try{web.postMessage({no,action,...data});}catch(e){pending.delete(no);reject(e);}
     });
   }
@@ -491,40 +492,12 @@
       locked.forEach(x=>x.disabled=false);if(button)button.innerHTML=label;
     }
   }
-  function status(label,ok,msg){return '<div class="statusLine '+(ok?'':'warn')+'">'+I(ok?'done':'warn')+'<b>'+label+'</b><small>'+E(msg)+'</small></div>';}
-  let watchTicket=0;
-  async function showWatch() {
-    const ticket=++watchTicket;
-    modal('安装到手表','<div id="scanning" class="notice">正在检查 USB 连接和编译环境…</div>'+list('bundle','导出 Connect IQ 工程','无需连接设备或安装 SDK','box'));
-    let s;
-    try{s=web?await native('status',{deviceId:d().id}):{usb:false,msg:'请使用 Windows 桌面应用'};}
-    catch(e){s={usb:false,msg:e.message||'检测失败，请检查工具目录。'};}
-    if(ticket!==watchTicket||!$('scanning'))return;
-    const ready=s.sdk&&s.profile&&s.java;
-    const dev=E(d().name);
-    const setup=ready?'':'<div class="notice warn">第一次生成安装文件需要佳明工具。<br>'+
-      (!s.sdk?'在 SDK Manager 的 SDK 页面下载并选中正式版。<br>':'')+
-      (!s.profile?'在 Devices 页面下载 '+dev+'（'+E(d().id)+'）的机型包。<br>':'')+
-      (!s.java?'安装 64 位 Java 17 或更高版本，或选择已有的 java.exe。<br>':'')+'完成后点「重新检测」。</div>';
-    const options='<div class="hrow" style="flex-wrap:wrap;gap:4px">'+B('sdkLink','佳明官网 '+I('external'),'outline')+B('javaLink','下载 Java '+I('external'),'plain')+B('selectTool','选择 SDK','plain','sdk')+B('selectTool','选择 Java','plain','java')+'</div>';
-    const note=s.reference?'<div class="notice">本机使用公开项目中的测试机型资料。长期使用建议在佳明 SDK Manager → Devices 下载官方 '+dev+' 机型包。</div>':'';
-    const guess=K.devices.find(m=>m.id===s.suggested&&m.id!==d().id);
-    const guide=s.usb?'<div class="notice good">已识别匹配的机型。安装将创建一个使用独立 ID 的新表盘，已有文件不会被覆盖。</div>':
-      '<div class="notice warn"><b>'+E(s.msg||'未检测到可写的手表存储')+'</b></div>'+
-      (guess?B('matchWatch','切换到 '+E(guess.name)+' 并重新检测','outline',guess.id):'')+
-      '<ol><li>用支持数据传输的 USB 线连接电脑，蓝牙配对无法传送 PRG 文件。</li><li>在表上选「文件传输 / MTP」或大容量存储。电脑的「此电脑」中应能看到手表和 GARMIN 文件夹。</li><li>若被占用，关闭 Garmin Express 或其他传输程序。确认型号和尺寸后再点「重新检测」。</li></ol>';
-    modal('安装到手表 · 方案 '+variant(),'<div class="row"><b>'+dev+'</b>'+B('refreshWatch',I('refresh')+'重新检测','subtle')+'</div>'+
-      '<div class="statusBox">'+status('USB 手表',s.usb,s.usb?s.target:'等待连接')+
-      status('Connect IQ SDK',s.sdk,s.version||'未找到')+status('机型包',s.profile,s.profile?d().id:'尚未下载')+
-      status('Java',s.java,s.java?'可用':'未找到')+'</div>'+guide+setup+note+(ready?'<details><summary>更新机型包或更换工具位置</summary>'+options+'</details>':options)+
-      '<details><summary>手表安装和签名说明</summary><p>首次编译会在本机用户目录创建专用签名密钥。应用不会上传密钥。请勿公开分享。生成 PRG 后可手动复制到匹配手表的 GARMIN/APPS。每次点「新增到手表」都会安装一个独立副本。传输后还需在表上选用。</p></details>'+
-      '<div class="hrow">'+B('bundle','导出工程','plain')+B('simulate','启动模拟器','plain','',s.simulator?'':'disabled title="需要完整机型包和模拟器"')+'</div>',
-      B('compile','生成 PRG','outline','',ready?'':'disabled')+B('install',I('watch')+'新增到手表','orange','',ready&&s.usb?'':'disabled'),560);
-  }
+  const watch=K.watchPanel(native,d,variant,!!web);
+  async function showWatch(){if(!run)await watch.show();}
   function showHelp(){
-    modal('使用刻野','<ol><li><b>先选机型。</b> 左上角选择手表，或连接 USB 后点击「识别手表」。在「效果图」和「屏幕模拟」之间切换，后者会近似机型的分辨率、色深和抖动。</li><li><b>挑两款比较。</b> 点左下「案例库」预览整套案例。也可以点「按数量设计」选 0–12 项，从 45 个指标中选择。点 A、B 分别选择风格和排布，同一画风也能比较两个布局。「外观」里另有简约、多数据与艺术系列。点下方 A、B 或右上角的并排图标。换一组会替换两个方案，Ctrl+Z 可撤回。</li><li><b>自由移动读数。</b> 在按数量设计的表盘上，点「数据排布」可选方阵、环绕、月弧、偏心或星簇。选「环绕」后可拖外圈调整起点，切换顺逆时针，或调节间距。其他排布支持左右对调，偏心布局可把时间放在任一侧。按住读数拖动，放到另一项中心会互换。在排布窗口还可用方向键微调，按住 Shift 每次移 5 像素。改变数量或换排布会重新安排位置。</li><li><b>只改不满意的地方。</b> 点表盘的时间、背景或数据。在右侧改字体、数据和颜色也能立即看到效果。选多数据款后，直接点指标数字就能替换。</li><li><b>用参考图和提示词。</b> 本地模式支持关键词组合。外部模型需在「灵感设计」旁设置接口，会生成可编辑参数。</li><li><b>保存与安装。</b> Ctrl+S 另存一份可编辑设计。安装到手表需要对应机型包和 USB 数据线。</li></ol>'+
+    modal('使用刻野','<ol><li><b>先选机型。</b> 左上角选择手表，或连接 USB 后点击「识别手表」。在「效果图」和「屏幕模拟」之间切换，后者会近似机型的分辨率、色深和抖动。</li><li><b>挑两款比较。</b> 点左下「案例库」预览整套案例。也可以点「按数量设计」选 0–12 项，从 45 个指标中选择。点 A、B 分别选择风格和排布，同一画风也能比较两个布局。「外观」里另有简约、多数据与艺术系列。点下方 A、B 或右上角的并排图标。换一组会替换两个方案，Ctrl+Z 可撤回。</li><li><b>自由移动读数。</b> 在按数量设计的表盘上，点「数据排布」可选方阵、环绕、月弧、偏心或星簇。选「环绕」后可拖外圈调整起点，切换顺逆时针，或调节间距。其他排布支持左右对调，偏心布局可把时间放在任一侧。按住读数拖动，放到另一项中心会互换。在排布窗口还可用方向键微调，按住 Shift 每次移 5 像素。改变数量或换排布会重新安排位置。</li><li><b>只改不满意的地方。</b> 点表盘的时间、背景或数据。在右侧改字体、数据和颜色也能立即看到效果。选多数据款后，直接点指标数字就能替换。</li><li><b>用参考图和提示词。</b> 本地模式支持关键词组合。外部模型需在「灵感设计」旁设置接口，会生成可编辑参数。</li><li><b>保存与安装。</b> Ctrl+S 另存一份可编辑设计。点「安装到手表」会检查编译环境。缺什么就提示下载什么，确认后自动安装。首次下载机型包需在浏览器登录 Garmin。用 USB 数据线连接手表，核对机型后点「新增到手表」。</li></ol>'+
       '<p>时间默认演示 10:08，活动数据始终为示例。耗电分数用于方案间比较。示意表壳不随型号变更，实际色彩以手表为准。点击方案下方的电池图标，可对比估算和记录整表实测电量。</p>'+
-      '<p>刻野 · 表盘工坊 1.4.0 　独立制作，与 Garmin 无隶属关系。字体与组件许可随源码提供。</p>',
+      '<p>刻野 · 表盘工坊 1.5.0 　独立制作，与 Garmin 无隶属关系。</p>'+B('notices','查看字体与组件许可','outline'),
       B('close','开始设计','primary'),520);
   }
   function pop(el) {
@@ -623,10 +596,18 @@
       case 'savePng':await saveFile('png',png(v),P.title+'-'+(v==='both'?'AB':variant()+'-'+(v==='real'?d().id:v==='share'?'分享图':v==='ambient'?'常亮图':'效果图')));break;
       case 'saveProject':await saveFile('keye',JSON.stringify(P,null,2),P.title);break;
       case 'watch':case 'refreshWatch':await showWatch();break;
-      case 'selectTool':await native('selectTool',{kind:v});await showWatch();break;
+      case 'selectTool':await watch.select(v);break;
+      case 'setupStart':await watch.prepare();break;
+      case 'cancelSetup':await watch.cancel(el);break;
+      case 'agreementLink':case 'helperLink':case 'temurinLink':
       case 'keysLink':case 'javaLink':case 'sdkLink':await native(a);break;
       case 'install':case 'compile':case 'bundle':case 'simulate':await projectAction(a);break;
       case 'help':showHelp();break;
+      case 'notices':{
+        const notices=await native('notices');
+        if($('dialog').open&&el.isConnected)modal('字体与组件许可',Object.entries(notices).map(([name,body])=>'<details><summary>'+E(name)+'</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+E(body)+'</p></details>').join(''),B('help','返回帮助','outline'),610);
+        break;
+      }
       case 'close':close();break;
     }
   }

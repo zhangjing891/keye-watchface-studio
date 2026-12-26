@@ -1,14 +1,16 @@
-# 刻野 · 表盘工坊 1.4.0
+# 刻野 · 表盘工坊 1.5.0
 
 用 Windows 电脑给自己的佳明圆屏手表设计表盘。选好想看的数据和画风，一次生成两款，拖动读数就能改位置。这个工具由个人独立开发，与 Garmin 无隶属关系。
 
-**[免费下载 Windows x64 便携版（约 39 MB）](https://github.com/zhangjing891/keye-watchface-studio/releases/download/v1.4.0/KeyeStudio-1.4.0-Windows-x64.zip)**　·　[发行说明与校验值](https://github.com/zhangjing891/keye-watchface-studio/releases/tag/v1.4.0)　·　[快速上手](docs/快速上手.txt)
+**[免费下载单文件 EXE · Windows x64（约 15 MB）](https://github.com/zhangjing891/keye-watchface-studio/releases/download/v1.5.0/KeyeStudio.exe)**　·　[完整版 ZIP · 含案例和图解指南（约 39 MB）](https://github.com/zhangjing891/keye-watchface-studio/releases/download/v1.5.0/KeyeStudio-1.5.0-Windows-x64.zip)　·　[源码与校验值](https://github.com/zhangjing891/keye-watchface-studio/releases/tag/v1.5.0)　·　[快速上手](docs/快速上手.txt)
+
+**1.5.0 新增自动准备编译环境。** 选好机型后点「安装到手表」，刻野会检查 Java、Connect IQ SDK 和机型包。确认后只下载缺失的组件。首次获取机型包需要本人登录 Garmin。[查看安装步骤](#编译手表端)
 
 **使用范围**　刻野 · 表盘工坊的源码已公开，软件可免费下载、免费使用。项目目前未采用开源许可证，暂未授权再发布本项目的源码、程序或修改版。欢迎分享本仓库或发行页链接。第三方组件和字体按各自的许可使用。
 
 ## 第一次做表盘
 
-1. **打开工具。** 下载上面的 Windows 便携版，解压整个文件夹。想先试试，可以用 Edge 或 Chrome 打开 `图解指南.html`，点击「离线试排」。完整编辑器是 `KeyeStudio.exe`。直接使用无需下载 Source code。
+1. **打开工具。** 双击 `KeyeStudio.exe` 就能设计。想看示例和离线试排，请下载完整版并解压整个文件夹，用 Edge 或 Chrome 打开 `图解指南.html`。无需下载源码或设置开发环境。
 2. **选数据与画风。** 选手表型号，点「按数量设计」。从 45 个指标里选 0–12 项，时间和日期另算。给 A、B 两款选择不同画风或排布，再点「生成两款」。
 3. **挪到顺眼为止。** 直接拖动单项，或在「数据排布」里旋转整圈。按 Ctrl+S 保存两款设计，之后可以再改。也能导出预览图和 Connect IQ 工程。
 
@@ -16,7 +18,7 @@
 
 > 浮世逐浪，6 项数据，气温、风速、降水、步数、心率、电量，环绕，三点钟开始，逆时针，间隔 34 度
 
-也可以直接打开原稿。解压 Windows 便携版后，在编辑器里按 Ctrl+O，打开「艺术案例」中的「06-整圈与斜弧-浮世逐浪.keye」，切到 B 款。
+也可以直接打开原稿。解压完整版 ZIP 后，在编辑器里按 Ctrl+O，打开「艺术案例」中的「06-整圈与斜弧-浮世逐浪.keye」，切到 B 款。
 
 ![两组表盘预览。上排是六项读数的三种旋转方式，下排是十项读数的偏心与环绕排布。图中均为演示数据。](docs/watchface-layouts.png)
 
@@ -39,7 +41,7 @@
 
 构建脚本首先查找本地 WebView2 依赖，首次缺失时从 NuGet 下载 Microsoft.Web.WebView2 1.0.4402.50 并比对锁定的 SHA-256。离线使用已解压、可信的同版本 NuGet 包时，可执行 `.\build.ps1 -WebView2Path 'D:\deps\webview2'`。这个目录下应有 `lib\net462` 和 `runtimes\win-x64\native`。无需 Node.js 或前端构建器。
 
-桌面版 EXE 内嵌字体、网页、图片及 WebView2 SDK 组件。启动时将本机加载器释放到当前用户的本地应用数据目录并核对哈希。官方便携版随附第三方许可文件。本项目没有配置 Windows Authenticode 证书。
+桌面版 EXE 内嵌字体、网页、图片及 WebView2 SDK 组件。启动时将本机加载器释放到当前用户的本地应用数据目录并核对哈希。程序中打开「使用帮助 → 查看字体与组件许可」可查看许可，完整版另附许可文件。本项目没有配置 Windows Authenticode 证书。
 
 ## 功能与文件
 
@@ -51,6 +53,7 @@
 - `web/planner.js` 和 `planner.css` 提供案例库与 0–12 项数据编排。`web/studio-faces.js` 统一管理自适应几何、文字要求和去重。`web/studio-art.js` 绘制六款艺术风格和两款高密度样式。时钟与可选日期独立于数量，固定曲线、指针与第二时区保留在经典仪表中。
 - `web/composition.js` 计算五种排布的坐标，验证圆形边界、外环、时钟、日期、署名和读数间距。主预览和 `web/arrange-editor.js` 共用拖放与交换逻辑。新建时展示七项读数的月弧与环绕，加载已有草稿时尊重原配置。
 - `web/connectiq.js` 将当前方案转换为 Monkey C 源码、资源与清单。实表使用系统时间、活动历史、天气缓存等，缺少数据时留空或显示双横线。曲线最多 24 个样本。第二时区是固定的 UTC 偏移。
+- `web/setup.js` 展示设备与工具状态、同意项、进度和重试。`native/ToolChecks.cs` 校验本机组件，`ToolPackage.cs` 固定下载来源、版本、大小和 SHA-256，`ToolSetup.cs` 管理安装、登录与复检。
 - `native/Storage.cs` 负责导入导出、工程文件白名单及 Chat Completions 请求。`Toolchain.cs` 查找编译器、Java、机型资料并签名、运行模拟器。`WatchLink.cs` 和 `PortableWatch.cs` 支持盘符、Windows 便携设备和 MTP 传输。
 
 ## OpenAI 与自由排版
@@ -67,14 +70,26 @@
 
 ## 编译手表端
 
-1. 从 [Garmin 开发者网站](https://developer.garmin.com/connect-iq/sdk/) 安装 SDK Manager。下载 Windows Connect IQ SDK，在 Devices 中安装目标机型和模拟器资源。验证环境使用 SDK 9.3.1 和 Java 17 x64。
-2. 在应用右上角打开「安装到手表」。若未自动识别，选择 SDK 根目录或 bin，以及 Java 的 bin\java.exe。也可配置 CIQ_HOME 和 JAVA_HOME。
-3. 「导出工程」无需 SDK。工程内有 manifest.xml、monkey.jungle、源码、资源、字体许可及英文 README。独立使用 monkeyc 时需自备签名密钥，目标 ID 必须与清单相符。
-4. 点击「启动模拟器」运行调试构建，或「生成 PRG」另存发布构建。相同 .keye 设计的 A、B 方案各有固定 ID。设备直传另建独立 ID，避免替换原方案。只有用户确认且复核机型、设备身份和目标目录后才执行新增，再回读比对。发生传输错误先检查设备文件，避免重复新增。
+1. 在左上角选准确型号和尺寸，或连接 USB 后点「识别手表」。选 A 或 B，点右上角「安装到手表」。可以先准备环境，稍后再接手表。只点「导出工程」无需下载工具。
+2. 绿色项目会直接复用。缺少组件时查看下载量和目录，按需点「更换目录」。首次全量准备约下载 217 MB，另加目标机型包，建议留出 1 GB 可用空间。若只缺 Java，无需登录 Garmin。
+3. 按提示阅读并确认适用的[佳明开发者协议](https://developer.garmin.com/downloads/connect-iq/sdks/agreement.html)。缺少机型包时，选择下表中的一种方式。点「下载并安装」或「准备并打开管理器」。可随时取消，已装好的组件会保留。
+4. 自动复检通过后，可点「生成 PRG」另存安装文件。装有完整模拟资源时可以启动模拟器。使用支持数据传输的 USB 线，在表上选文件传输或 MTP，点「重新检测」。只有确认型号匹配并再次确认「新增到手表」才会写入。每次新建独立副本，传完会回读校验，安全断开后在表上选择并应用。
+
+| 机型包来源 | 操作 |
+| --- | --- |
+| 自动下载 | 单独授权 [lindell 开源助手 0.8.4](https://github.com/lindell/connect-iq-sdk-manager-cli/releases/tag/v0.8.4)。助手通过本机临时回调打开 Garmin 登录页。只在 `sso.garmin.com` 输入账号信息。登录后自动获取所选型号的官方机型包。 |
+| 佳明官方 SDK Manager | 刻野下载并打开官方管理器。登录后在 Devices 里选择目标型号并下载。刻野会等待并复检。取消等待不会关闭管理器。 |
+
+![新电脑首次安装时的环境检查，以 Forerunner 965 为例](docs/setup.png)
+
+**下载中断或校验失败**　检查网络、代理、可用空间后重试。程序通过 HTTPS 下载 [Eclipse Temurin 17 x64](https://adoptium.net/temurin/releases/?os=windows&arch=x64&package=jre&version=17)、[Garmin Connect IQ SDK 9.3.1](https://developer.garmin.com/connect-iq/sdk/) 和选定的管理工具。预设安装包会比对大小和 SHA-256，机型资料还会核对型号、分辨率与表盘支持。上游文件或协议更新可能导致自动安装暂停。可改用佳明官方管理器，或展开「已有工具」手动选择 SDK 根目录或 bin、Java 17 及以上 x64 的 `java.exe`、含 `compiler.json` 的机型目录。
+
+**独立开发**　导出的工程包括 manifest.xml、monkey.jungle、源码、资源、字体许可和英文 README。自行运行 monkeyc 时需另备开发密钥。生成 PRG 时同一设计的 A、B 各有固定 ID。直接安装时另建独立 ID，复核机型、设备身份和目标目录后仅新增文件。传输报错先检查设备目录，避免重复新增。
 
 ## 数据与隐私
 
 - 草稿保存在本机 WebView2 资料目录，.keye 可以包含压缩后的照片及手填电量。导出时请检查是否包含私人图片。源码不含用户资料、手表机型包、Java、Garmin SDK 或开发密钥。
+- 自动下载的工具默认放在 `%LOCALAPPDATA%\KeyeDialStudio\Tools`，不改系统 PATH、JAVA_HOME 或已有 SDK 目录。自动模式下，第三方助手在当前用户的独立临时目录处理本次登录令牌，任务结束后清理。刻野不要求填写或保存 Garmin 密码。官方管理器按自身规则管理登录和机型资料。
 - 工具路径保存在 `%LOCALAPPDATA%\KeyeDialStudio\tools.json`。首次签名以当前 Windows 用户的 DPAPI 保护专用密钥，保存在 `Signing\developer-key.dpapi`。编译期间在临时目录短暂解密，编译后清理。不要分发个人数据目录或测试输出。
 - 本地模式按规则生成。外部模型只返回受限设计参数。联网请求将提示词与设计参数发送到指定地址。连接使用 HTTPS，本机回环可用 HTTP，禁止自动重定向。密钥仅在本次运行中使用。参考图默认不发送，需逐次对选用图片明确授权。真实服务可用性和计费取决于提供商。
 - 耗电分数是按背景、读取项目和刷新的启发式比较值。手动记录按「起始电量与结束电量之差 × 24 ÷ 小时数」给出整表每天减少的百分点。
@@ -88,6 +103,8 @@
 $tool = '.\build\Keye.Tests.exe'
 $caseDir = Join-Path $PWD 'qa'
 New-Item -ItemType Directory -Path $caseDir -Force | Out-Null
+& $tool --native $caseDir --setup
+& $tool $caseDir --setup-ui
 & $tool $caseDir --quick
 & $tool $caseDir --extended
 & $tool $caseDir --panels
@@ -101,6 +118,7 @@ New-Item -ItemType Directory -Path $caseDir -Force | Out-Null
 & $tool --native $caseDir
 ```
 
+- `--setup` 在隔离目录验证缺失检测、下载同意、并发控制、篡改拦截和取消清理。`--setup-ui` 通过 WebView2 检查确认项、切换来源、窄窗口和中断恢复。默认不下载、不登录。可在这两个命令末尾依次传入已验证的 JRE、SDK、助手、官方管理器压缩包，fr965 机型目录以及 fr965 测试工程 JSON，使用本地资料模拟登录后交付并实际编译。官方管理器和账号动作均由测试替身处理。
 - `--quick` 测试 WebView2 启动、字体与内嵌素材。`--extended` 另测 13,608 组基础几何、729 组数据组合、图片往返和本机模拟 API。测试服务仅监听本机回环地址。
 - `--panels` 测试 2,916 组多数据几何、指标切换、时区与代码生成，生成新的三组配对案例与六份编译输入。再次运行会为示例分配新的项目 ID。
 - `--visual-proof` 在 fenix7pro、fr965 与 fr255s 三个尺寸上，比较 216 个自适应表盘的预览标签与导出背景。 `--showcase` 另导出三组可编辑排布对照和一份双弧手动布局的测试工程。

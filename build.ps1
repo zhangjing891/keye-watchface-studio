@@ -39,6 +39,7 @@ foreach ($library in 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.W
     $arguments += "/resource:$WebView2Path\lib\net462\$library,$library"
 }
 $arguments += "/resource:$WebView2Path\runtimes\win-x64\native\WebView2Loader.dll,WebView2Loader.dll"
+$arguments += "/resource:$root\docs\WebView2-LICENSE.txt,WebView2-LICENSE.txt"
 Get-ChildItem -LiteralPath "$root\web" -Recurse -File | Sort-Object FullName | ForEach-Object {
     $asset = $_.FullName.Substring($root.Length + 1).Replace('\','/')
     $arguments += "/resource:$($_.FullName),$asset"

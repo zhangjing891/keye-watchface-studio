@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -19,8 +20,9 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("刻野 · 表盘工坊")]
 [assembly: AssemblyProduct("Keye Dial Studio")]
 [assembly: AssemblyDescription("Local Garmin watch face editor")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace Keye {
     using Map = Dictionary<string, object>;
@@ -91,7 +93,8 @@ namespace Keye {
         private readonly string[] args;
         private readonly Dictionary<string,byte[]> resources=new Dictionary<string,byte[]>();
         private readonly CancellationTokenSource stop=new CancellationTokenSource();
-        private bool compiling;
+        private bool compiling,closeAfterSetup;
+        private CancellationTokenSource setup;
         internal int ExitCode=0;
         internal StudioWindow(string[] args) {
             this.args=args;
@@ -113,6 +116,14 @@ namespace Keye {
             Controls.Add(view);
             Shown+=OnReady;
             FormClosing+=(o,e)=>{
+                if(setup!=null&&e.CloseReason==CloseReason.UserClosing){
+                    e.Cancel=true;
+                    if(!closeAfterSetup&&MessageBox.Show(this,"工具仍在准备中。要取消本次操作并退出吗？已安装好的组件会保留。","刻野",MessageBoxButtons.OKCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.OK){
+                        if(setup==null){BeginInvoke(new Action(Close));return;}
+                        closeAfterSetup=true;setup.Cancel();
+                    }
+                    return;
+                }
                 if(compiling&&e.CloseReason==CloseReason.UserClosing){
                     e.Cancel=true;
                     MessageBox.Show(this,"表盘仍在编译或传输中。请等操作完成后再关闭，并保持数据线连接。","刻野",MessageBoxButtons.OK,MessageBoxIcon.Information);
@@ -191,25 +202,58 @@ namespace Keye {
         private async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs ev){
             if(ev.Source!=Origin+"index.html"||IsDisposed)return;
             var answer=new Map();
+            string action=null;
             try{
                 var msg=App.Json().Deserialize<Map>(ev.WebMessageAsJson);
                 answer["no"]=Convert.ToInt32(msg["no"]);
-                answer["result"]=await Dispatch(App.Str(msg,"action"),msg);
+                action=App.Str(msg,"action");
+                answer["result"]=await Dispatch(action,msg);
                 answer["ok"]=true;
             }catch(Exception ex){
                 answer["ok"]=false;
-                answer["error"]=ex is OperationCanceledException?"操作已取消或超时，请重试。":ex.Message;
+                answer["error"]=ex is OperationCanceledException&&action=="setup"?
+                    "已取消准备。已安装好的组件会保留，可随时继续。":ex is OperationCanceledException?"操作已取消或超时，请重试。":ex.Message;
             }
             if(!IsDisposed&&!view.IsDisposed)view.CoreWebView2.PostWebMessageAsJson(App.Json().Serialize(answer));
+        }
+        private async Task<Map> PrepareTools(Map msg){
+            if(compiling||setup!=null)throw new Exception("正在执行其他操作，请稍后再试。");
+            int no=Convert.ToInt32(msg["no"]);
+            var id=Storage.ValidateDevice(App.Str(msg,"deviceId"));
+            string expected=App.Str(msg,"missing"),mode=App.Str(msg,"mode");
+            bool agreed=msg.TryGetValue("agreed",out var consent)&&true.Equals(consent);
+            bool helper=msg.TryGetValue("allowHelper",out var allowed)&&true.Equals(allowed);
+            using(var cts=CancellationTokenSource.CreateLinkedTokenSource(stop.Token)){
+                setup=cts;
+                try{
+                    IProgress<Map> progress=new Progress<Map>(data=>{
+                        if(IsDisposed||view.IsDisposed||setup!=cts||cts.IsCancellationRequested)return;
+                        view.CoreWebView2.PostWebMessageAsJson(App.Json().Serialize(new{no,progress=data}));
+                    });
+                    var service=new ToolSetup(progress.Report,cts.Token);
+                    return await Task.Run(()=>service.Run(id,expected,mode,agreed,helper));
+                }finally{setup=null;if(closeAfterSetup&&!IsDisposed)BeginInvoke(new Action(Close));}
+            }
         }
         private async Task<object> Dispatch(string action,Map msg) {
             switch(action){
                 case "startup":return Storage.StartupProject(args);
+                case "notices":
+                    return Assembly.GetExecutingAssembly().GetManifestResourceNames()
+                        .Where(name=>name=="WebView2-LICENSE.txt"||name.StartsWith("web/fonts/")&&name.EndsWith("-OFL.txt"))
+                        .OrderBy(name=>name).ToDictionary(name=>Path.GetFileName(name),name=>App.Utf8.GetString(App.Bytes(name)));
                 case "save":return Storage.Save(this,msg);
                 case "verifyOpenAI":return await ModelClient.VerifyOpenAI(msg,stop.Token);
                 case "ai":return await ModelClient.Generate(msg,stop.Token);
                 case "status":return await Toolchain.Status(App.Str(msg,"deviceId"));
-                case "selectTool":return Toolchain.Choose(this,App.Str(msg,"kind"));
+                case "selectTool":
+                    if(setup!=null||compiling)throw new Exception("请等待当前操作完成。");
+                    return Toolchain.Choose(this,App.Str(msg,"kind"),App.Str(msg,"deviceId"));
+                case "setup":return await PrepareTools(msg);
+                case "cancelSetup":setup?.Cancel();return true;
+                case "agreementLink":ToolSetup.Open(ToolPackage.Agreement);return true;
+                case "helperLink":ToolSetup.Open("https://github.com/lindell/connect-iq-sdk-manager-cli/releases/tag/v0.8.4");return true;
+                case "temurinLink":ToolSetup.Open("https://adoptium.net/about/licensing/");return true;
                 case "keysLink":
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://platform.openai.com/api-keys"){UseShellExecute=true});return true;
                 case "javaLink":
@@ -218,7 +262,7 @@ namespace Keye {
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://developer.garmin.com/connect-iq/sdk/"){UseShellExecute=true});return true;
                 case "bundle":return Storage.SaveBundle(this,msg);
                 case "install":case "compile":case "simulate":
-                    if(compiling)throw new Exception("正在生成上一款表盘，请稍后再试。");
+                    if(compiling||setup!=null)throw new Exception("有操作正在进行，请稍后再试。");
                     compiling=true;
                     try{return await Toolchain.Build(this,msg,action,stop.Token);}finally{compiling=false;}
                 default:throw new InvalidOperationException("未知操作");

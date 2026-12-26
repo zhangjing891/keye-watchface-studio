@@ -13,7 +13,9 @@ using System.Windows.Forms;
 namespace Keye {
     using Map=Dictionary<string,object>;
     internal sealed class SdkConfig {
-        public string Bin, Java, Profile, Version, Id;
+        public string Bin, Java, Profile, Version, Id, JavaVersion;
+        public bool BadSdk, BadJava, BadProfile;
+        internal string ProfileHome => ToolChecks.ProfileHome(Profile,Id);
         public bool Ready => Bin!=null && Java!=null && Profile!=null;
         public bool CanSimulate => Ready && File.Exists(Path.Combine(Bin,"simulator.exe")) && File.Exists(Path.Combine(Bin,"shell.exe")) &&
             File.Exists(Path.Combine(Path.GetDirectoryName(Profile),"simulator.json")) && File.Exists(Path.Combine(Path.GetDirectoryName(Profile),Id+".bin"));
@@ -23,59 +25,90 @@ namespace Keye {
                 return fingerprint!=""&&Profile!=null&&new FileInfo(Profile).Length<4000000&&App.Hash(File.ReadAllBytes(Profile))==fingerprint;
             }
         }
-        private static string Config => Path.Combine(App.Home,"tools.json");
+        internal static string Home => App.Home;
+#if TEST
+        internal static string Sandbox;
+        internal static bool Isolated => !string.IsNullOrEmpty(Sandbox);
+#else
+        internal static bool Isolated => false;
+#endif
+        internal static string StateDirectory {
+            get{
+#if TEST
+                if(Isolated)return Sandbox;
+#endif
+                return Home;
+            }
+        }
+        internal static string Roaming => Isolated ? Path.Combine(StateDirectory,"roaming") : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        private static string Config => Path.Combine(StateDirectory,"tools.json");
+        private static readonly object settingsGate=new object();
         private static string Read(string file){
-            try{if(File.Exists(file)&&new FileInfo(file).Length<16384)return File.ReadAllText(file).Trim().Trim('"');}catch{}return "";
+            try{if(File.Exists(file)&&new FileInfo(file).Length<65536)return File.ReadAllText(file).Trim().Trim('"');}catch{}return "";
         }
         internal static Map Settings() {
             try{return App.Json().Deserialize<Map>(Read(Config))??new Map();}catch{return new Map();}
         }
         internal static void SetFolder(string key,string path){
-            var data=Settings();data[key]=path;
-            Storage.Atomic(Config,App.Utf8.GetBytes(App.Json().Serialize(data)));
+            lock(settingsGate){
+                Directory.CreateDirectory(StateDirectory);
+                var data=Settings();data[key]=path;
+                Storage.Atomic(Config,App.Utf8.GetBytes(App.Json().Serialize(data)));
+            }
         }
         private static IEnumerable<string> JavaLocations(Map map) {
             yield return App.Str(map,"java");
+            if(Isolated)yield break;
             yield return Environment.GetEnvironmentVariable("KEYE_JAVA");
             string home=Environment.GetEnvironmentVariable("JAVA_HOME");
             if(!string.IsNullOrEmpty(home))yield return Path.Combine(home,"bin","java.exe");
             foreach(string p in (Environment.GetEnvironmentVariable("PATH")??"").Split(';')){
-                string path=p.Trim().Trim('"');if(!string.IsNullOrEmpty(path)&&Path.IsPathRooted(path))yield return Path.Combine(path,"java.exe");
+                string path=p.Trim().Trim('"');if(ToolChecks.Local(path))yield return Path.Combine(path,"java.exe");
             }
             foreach(var folder in new[]{"Eclipse Adoptium","Java","Microsoft","Zulu","Amazon Corretto"}){
                 var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),folder);
                 if(Directory.Exists(root)){
-                    foreach(var item in Directory.GetDirectories(root).OrderByDescending(x=>x))yield return Path.Combine(item,"bin","java.exe");
+                    foreach(var item in Subdirs(root))yield return Path.Combine(item,"bin","java.exe");
                 }
             }
         }
+        private static string[] Subdirs(string root){
+            try{return Directory.GetDirectories(root).OrderByDescending(x=>x).ToArray();}catch{return new string[0];}
+        }
         internal static string FindBin(string path){
-            if(string.IsNullOrWhiteSpace(path)||!Path.IsPathRooted(path))return null;
-            if(File.Exists(Path.Combine(path,"monkeybrains.jar")))return Path.GetFullPath(path);
-            if(File.Exists(Path.Combine(path,"bin","monkeybrains.jar")))return Path.GetFullPath(Path.Combine(path,"bin"));
+            if(!ToolChecks.Local(path))return null;
+            if(ToolChecks.Compiler(path))return Path.GetFullPath(path);
+            if(ToolChecks.Compiler(Path.Combine(path,"bin")))return Path.GetFullPath(Path.Combine(path,"bin"));
             return null;
         }
         public static SdkConfig Detect(string id) {
             Storage.ValidateDevice(id);
             var result=new SdkConfig{Id=id};
             var data=Settings();
-            var ciq=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Garmin","ConnectIQ");
-            var local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Garmin","ConnectIQ");
+            var ciq=Path.Combine(Roaming,"Garmin","ConnectIQ");
+            var local=Path.Combine(Isolated?StateDirectory:Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Garmin","ConnectIQ");
             string current=Read(Path.Combine(ciq,"current-sdk.cfg"));
-            var bins=new List<string>{App.Str(data,"sdk"),current,Environment.GetEnvironmentVariable("CIQ_HOME"),Environment.GetEnvironmentVariable("CONNECTIQ_HOME")};
+            var bins=new List<string>{App.Str(data,"sdk"),current};
+            if(!Isolated)bins.AddRange(new[]{Environment.GetEnvironmentVariable("CIQ_HOME"),Environment.GetEnvironmentVariable("CONNECTIQ_HOME")});
             foreach(var r in new[]{ciq,local}){
                 var dir=Path.Combine(r,"Sdks");
-                if(Directory.Exists(dir))bins.AddRange(Directory.GetDirectories(dir).OrderByDescending(x=>x));
+                if(Directory.Exists(dir))bins.AddRange(Subdirs(dir));
             }
             result.Bin=bins.Select(FindBin).FirstOrDefault(b=>b!=null);
             if(result.Bin!=null)result.Version=Read(Path.Combine(result.Bin,"version.txt"));
-            result.Java=JavaLocations(data).FirstOrDefault(p=>!string.IsNullOrEmpty(p)&&File.Exists(p)&&string.Equals(Path.GetFileName(p),"java.exe",StringComparison.OrdinalIgnoreCase));
+            else result.BadSdk=bins.Any(p=>ToolChecks.Local(p)&&Directory.Exists(p));
+            foreach(var file in JavaLocations(data).Distinct(StringComparer.OrdinalIgnoreCase)){
+                if(!ToolChecks.Local(file)||!File.Exists(file))continue;
+                var version=ToolChecks.Java(file);
+                if(version!=null){result.Java=file;result.JavaVersion=version;break;}
+                result.BadJava=true;
+            }
             var deviceRoots=new List<string>();
             foreach(var r in new[]{ciq,local}){
                 deviceRoots.Add(Path.Combine(r,"Devices"));
                 foreach(var config in new[]{"device-path.cfg","devices.cfg","storage-path.cfg","download-path.cfg","current-devices.cfg"}){
                     string path=Read(Path.Combine(r,config));
-                    if(!string.IsNullOrEmpty(path)&&Path.IsPathRooted(path)){
+                    if(ToolChecks.Local(path)){
                         deviceRoots.Add(path);deviceRoots.Add(Path.Combine(path,"Devices"));
                     }
                 }
@@ -84,14 +117,13 @@ namespace Keye {
                 var parent=Directory.GetParent(result.Bin);
                 for(int j=0;j<3&&parent!=null;j++,parent=parent.Parent)deviceRoots.Add(Path.Combine(parent.FullName,"Devices"));
             }
-            foreach(var r in deviceRoots) {
-                var compiler=Path.Combine(r,id,"compiler.json");
-                if(File.Exists(compiler)&&new FileInfo(compiler).Length<4000000){
-                    try{
-                        var cfg=App.Json().Deserialize<Map>(File.ReadAllText(compiler));
-                        if(App.Str(cfg,"deviceId")==id){result.Profile=compiler;break;}
-                    }catch{}
-                }
+            // A deliberate manual selection takes priority. Prefer Garmin over an automatic copy.
+            var candidates=new[]{App.Str(data,"manualProfile."+id)}.Concat(deviceRoots.Select(r=>Path.Combine(r,id,"compiler.json")))
+                .Concat(new[]{App.Str(data,"profile."+id)});
+            foreach(var compiler in candidates.Distinct(StringComparer.OrdinalIgnoreCase)){
+                if(!ToolChecks.Local(compiler))continue;
+                if(ToolChecks.Profile(compiler,id)){result.Profile=compiler;break;}
+                if(Directory.Exists(Path.GetDirectoryName(compiler)))result.BadProfile=true;
             }
             return result;
         }
@@ -99,7 +131,10 @@ namespace Keye {
     internal static class Toolchain {
         public static async Task<Map> Status(string id){
             var info=await Task.Run(()=>SdkConfig.Detect(id));
-            var res=new Map{{"sdk",info.Bin!=null},{"profile",info.Profile!=null},{"java",info.Java!=null},{"version",info.Version??""},{"reference",info.IsReference},{"simulator",info.CanSimulate}};
+            var res=await Task.Run(()=>ToolSetup.Describe(info));
+#if TEST
+            if(SdkConfig.Isolated){res["usb"]=false;res["msg"]="未连接 USB 手表";return res;}
+#endif
             var query=WatchLink.InSta(()=>WatchLink.Scan(info,null,null));
             if(await Task.WhenAny(query,Task.Delay(9000))!=query){
                 res["usb"]=false;res["msg"]="设备响应超时，请重新插拔数据线，或关闭正在访问设备的其他程序。";
@@ -108,7 +143,22 @@ namespace Keye {
             }
             return res;
         }
-        public static bool Choose(IWin32Window parent,string kind){
+        public static bool Choose(IWin32Window parent,string kind,string id){
+            if(kind=="root"||kind=="profile"){
+                Storage.ValidateDevice(id);
+                using(var win=new FolderBrowserDialog{Description=kind=="root"?"选择存放编译工具的本机目录，将在其中创建 KeyeTools 子文件夹":"选择 "+id+" 的机型包目录，里面应有 compiler.json",ShowNewFolderButton=kind=="root"}){
+                    if(win.ShowDialog(parent)!=DialogResult.OK)return false;
+                    if(kind=="root"){
+                        string path=Path.Combine(win.SelectedPath,"KeyeTools");
+                        ToolSetup.ValidateRoot(path);SdkConfig.SetFolder("toolRoot",path);
+                    }else{
+                        string path=Path.Combine(win.SelectedPath,"compiler.json");
+                        if(!ToolChecks.Profile(path,id))throw new Exception("目录内没有与所选型号、屏幕尺寸和表盘类型匹配的 compiler.json。");
+                        SdkConfig.SetFolder("manualProfile."+id,path);
+                    }
+                    return true;
+                }
+            }
             if(kind=="sdk"){
                 using(var win=new FolderBrowserDialog{Description="选择 Connect IQ SDK 目录，里面应有 bin\\monkeybrains.jar",ShowNewFolderButton=false}){
                     if(win.ShowDialog(parent)!=DialogResult.OK)return false;
@@ -119,7 +169,7 @@ namespace Keye {
             if(kind=="java"){
                 using(var win=new OpenFileDialog{Filter="Java 运行环境 (java.exe)|java.exe",Title="选择已安装 Java 的 bin\\java.exe",RestoreDirectory=true,CheckFileExists=true}){
                     if(win.ShowDialog(parent)!=DialogResult.OK)return false;
-                    if(!Path.GetFileName(win.FileName).Equals("java.exe",StringComparison.OrdinalIgnoreCase))throw new Exception("请选择 java.exe");
+                    if(ToolChecks.Java(win.FileName)==null)throw new Exception("请选择 64 位 Java 17 或以上版本的 bin\\java.exe。");
                     SdkConfig.SetFolder("java",win.FileName);return true;
                 }
             }
@@ -167,6 +217,14 @@ namespace Keye {
                 WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true,
                 StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8
             };
+            if(info.ProfileHome!=null)si.EnvironmentVariables["APPDATA"]=info.ProfileHome;
+            else if(info.Profile!=null){
+                // The compiler looks under APPDATA, not in the selected project folder.
+                string home=Path.Combine(root,"tool-data"),cfg=ToolChecks.ProfilePath(home,info.Id);
+                Directory.CreateDirectory(Path.GetDirectoryName(cfg));
+                if(!File.Exists(cfg))File.Copy(info.Profile,cfg);
+                si.EnvironmentVariables["APPDATA"]=home;
+            }
             stop.ThrowIfCancellationRequested();
             using(var proc=new Process{StartInfo=si}){
                 proc.Start();
@@ -215,7 +273,9 @@ namespace Keye {
                     var exe=Path.Combine(info.Bin,"simulator.exe");var shell=Path.Combine(info.Bin,"shell.exe");
                     if(!info.CanSimulate)throw new Exception("请在 SDK Manager 里下载含模拟器资源的完整机型包和 Windows SDK。");
                     if(!Process.GetProcessesByName("simulator").Any()){
-                        Process.Start(new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=info.Bin});await Task.Delay(3200,stop);
+                        var start=new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=info.Bin};
+                        if(info.ProfileHome!=null)start.EnvironmentVariables["APPDATA"]=info.ProfileHome;
+                        Process.Start(start);await Task.Delay(3200,stop);
                     }
                     // monkeydo stays attached as long as the watch face is running. The compiler has
                     // already removed the plaintext key. Keep the project only for this session.
